@@ -94,6 +94,16 @@ export const data = {
       icon: CalendarDays,
     },
     {
+      title: "Courts & Chairs",
+      url: "/portal/resources",
+      icon: Building2,
+    },
+    {
+      title: "Memberships",
+      url: "/portal/memberships",
+      icon: UsersRound,
+    },
+    {
       label: "Platform",
     },
     {
