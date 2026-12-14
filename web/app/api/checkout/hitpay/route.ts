@@ -33,7 +33,7 @@ export async function POST(request: Request) {
       purpose: `BookItLah Deposit - ${venueName} (${slot})`,
       email: email ?? "customer@bookitlah.my",
       reference_number: referenceNumber ?? `BKL-${Date.now()}`,
-      redirect_url: `${appUrl}/explore?paid=1`,
+      redirect_url: `${appUrl}/checkout/success`,
       webhook: `${appUrl}/api/webhooks/payment`,
     }),
   });

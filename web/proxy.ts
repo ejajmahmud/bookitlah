@@ -38,6 +38,7 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/pricing") ||
     pathname.startsWith("/about") ||
     pathname.startsWith("/contact") ||
+    pathname.startsWith("/checkout") ||
     publicRoutes.some((route) => pathname.startsWith(route));
 
   if (!session?.user && !isPublic) {
