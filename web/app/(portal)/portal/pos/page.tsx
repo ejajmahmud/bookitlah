@@ -39,7 +39,7 @@ export default function CounterPosPage() {
     if (cart.length === 0) return;
     setReceiptMsg(
       `Paid RM ${subtotal.toFixed(2)} via ${paymentMethod.toUpperCase()}${
-        issueEinvoice ? " • LHDN MyInvois queued" : ""
+        issueEinvoice ? " - LHDN MyInvois queued" : ""
       }`
     );
     setCart([]);
@@ -55,7 +55,7 @@ export default function CounterPosPage() {
           </p>
         </div>
         <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-500">
-          Online • Atomic Slot Lock Active
+          Online - Atomic Slot Lock Active
         </span>
       </div>
 
@@ -90,7 +90,7 @@ export default function CounterPosPage() {
               {cart.map((item) => (
                 <li key={item.id} className="flex justify-between">
                   <span>
-                    {item.name} �- {item.qty}
+                    {item.name} x {item.qty}
                   </span>
                   <span className="font-medium">
                     RM {(item.priceMyr * item.qty).toFixed(2)}
