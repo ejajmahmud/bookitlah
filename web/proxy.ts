@@ -32,6 +32,9 @@ export async function proxy(req: NextRequest) {
 
   const isPublic =
     pathname === "/" ||
+    pathname.startsWith("/explore") ||
+    pathname.startsWith("/venues") ||
+    pathname.startsWith("/pricing") ||
     publicRoutes.some((route) => pathname.startsWith(route));
 
   if (!session?.user && !isPublic) {
