@@ -74,7 +74,7 @@ export const data = {
       icon: CreditCard,
     },
     {
-      title: "LHDN e-Invoices",
+      title: "Invoices",
       url: "/portal/einvoices",
       icon: Building2,
     },

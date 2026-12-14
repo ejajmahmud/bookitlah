@@ -30,7 +30,7 @@ const PLANS = [
       "Everything in Starter",
       "WhatsApp Bot & Boss on WhatsApp",
       "Smart peak & off-peak pricing",
-      "LHDN MyInvois e-Invoice sync",
+      "Built-in Invoicing & Receipts",
       "Unlimited staff & commissions",
     ],
   },
@@ -55,7 +55,7 @@ const COMPARISON = [
   { feature: "DuitNow QR & FPX Deposits", starter: true, pro: true, ent: true },
   { feature: "Counter POS & Inventory", starter: true, pro: true, ent: true },
   { feature: "WhatsApp Bot & Reminders", starter: false, pro: true, ent: true },
-  { feature: "LHDN MyInvois e-Invoice", starter: false, pro: true, ent: true },
+  { feature: "Built-in Invoicing & Receipts", starter: false, pro: true, ent: true },
   { feature: "Zylax HQ Multi-Branch", starter: false, pro: false, ent: true },
 ];
 

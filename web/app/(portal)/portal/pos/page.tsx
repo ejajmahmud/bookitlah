@@ -39,7 +39,7 @@ export default function CounterPosPage() {
     if (cart.length === 0) return;
     setReceiptMsg(
       `Paid RM ${subtotal.toFixed(2)} via ${paymentMethod.toUpperCase()}${
-        issueEinvoice ? " - LHDN MyInvois queued" : ""
+        issueEinvoice ? " - Invoice generated" : ""
       }`
     );
     setCart([]);
@@ -51,7 +51,7 @@ export default function CounterPosPage() {
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Counter POS</h1>
           <p className="text-sm text-muted-foreground">
-            Walk-in checkout, booking check-in, DuitNow QR &amp; LHDN e-Invoice
+            Walk-in checkout, booking check-in, DuitNow QR &amp; Instant Invoice
           </p>
         </div>
         <span className="inline-flex items-center rounded-full bg-emerald-500/10 px-3 py-1 text-xs font-medium text-emerald-500">
@@ -128,7 +128,7 @@ export default function CounterPosPage() {
                 checked={issueEinvoice}
                 onChange={(e) => setIssueEinvoice(e.target.checked)}
               />
-              Queue LHDN MyInvois e-Invoice
+              Generate BookItLah Invoice
             </label>
 
             <button

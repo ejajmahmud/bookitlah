@@ -86,10 +86,10 @@ export default function BookItLahDashboardPage() {
 
         <Link href="/portal/einvoices" className="rounded-xl border bg-card p-5 space-y-2 hover:border-primary transition-colors">
           <div className="flex items-center gap-2 font-semibold">
-            <QrCode className="w-4 h-4 text-purple-500" /> LHDN MyInvois
+            <QrCode className="w-4 h-4 text-purple-500" /> Invoices &amp; Receipts
           </div>
           <p className="text-xs text-muted-foreground">
-            Manage Malaysian e-Invoice TIN/BRN validation and submission queue.
+            Manage BookItLah invoices, receipts, and customer billing.
           </p>
         </Link>
       </div>

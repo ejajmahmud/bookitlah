@@ -22,7 +22,7 @@ export default function AboutPage() {
             Built for Malaysian venues, barbers, gaming centres &amp; salons.
           </h1>
           <p className="text-zinc-600 text-base leading-relaxed">
-            BookItLah unifies online slot booking, DuitNow QR deposits, WhatsApp automation, Counter POS, and LHDN MyInvois into one fast, multi-tenant SaaS.
+            BookItLah unifies online slot booking, DuitNow QR deposits, WhatsApp automation, Counter POS, and built-in invoicing into one fast, multi-tenant SaaS.
           </p>
         </div>
 
@@ -39,8 +39,8 @@ export default function AboutPage() {
           </div>
           <div className="rounded-2xl border border-zinc-200 p-6 space-y-3">
             <Building2 className="w-5 h-5 text-zinc-950" />
-            <h2 className="font-bold text-base">LHDN MyInvois Ready</h2>
-            <p className="text-sm text-zinc-500">Automated e-invoice validation and retry queues built for Malaysian compliance.</p>
+            <h2 className="font-bold text-base">Built-in Invoicing</h2>
+            <p className="text-sm text-zinc-500">Automated receipts, PDF invoices, and customer billing built in.</p>
           </div>
         </div>
       </main>

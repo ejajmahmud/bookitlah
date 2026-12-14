@@ -278,7 +278,7 @@ export default function PublicHomePage() {
             </div>
             <h2 className="text-2xl font-bold tracking-tight">Run your entire venue on BookItLah</h2>
             <p className="text-sm text-zinc-300">
-              Counter POS, staff commissions, WhatsApp Boss Mode, DuitNow QR deposits, and LHDN MyInvois in one platform.
+              Counter POS, staff commissions, WhatsApp Boss Mode, DuitNow QR deposits, and built-in invoicing in one platform.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
