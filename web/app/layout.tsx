@@ -1,8 +1,8 @@
 import { LoadingProvider } from "@/contexts/LoadingContext";
 import type { Metadata } from "next";
-import { Inter } from "next/font/google";
+import { Urbanist } from "next/font/google";
 import "./globals.css";
-const inter = Inter({
+const urbanist = Urbanist({
   subsets: ["latin"],
   display: "swap",
 });
@@ -29,7 +29,7 @@ export default async function RootLayout({
 }>) {
   return (
     <html lang="en" suppressHydrationWarning>
-      <body className={`${inter.className} antialiased`}>
+      <body className={`${urbanist.className} antialiased`}>
         <LoadingProvider>
           {children}
         </LoadingProvider>
