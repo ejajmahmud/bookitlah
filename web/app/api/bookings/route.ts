@@ -1,72 +1,89 @@
 import { NextResponse } from "next/server";
-
-interface BookingRecord {
-  id: string;
-  venueSlug: string;
-  venueName: string;
-  customerName: string;
-  customerPhone: string;
-  slot: string;
-  status: "pending" | "confirmed" | "cancelled";
-  depositMyr: number;
-  createdAt: string;
-}
-
-const bookings: BookingRecord[] = [
-  {
-    id: "BKL-1001",
-    venueSlug: "arena-futsal-cheras",
-    venueName: "Arena Futsal Cheras",
-    customerName: "Amirul Hakim",
-    customerPhone: "+60123456789",
-    slot: "20:00",
-    status: "confirmed",
-    depositMyr: 30,
-    createdAt: new Date().toISOString(),
-  },
-];
+import { ensureBookingsTable, getPool } from "@/lib/db/postgres";
 
 export async function GET() {
-  return NextResponse.json({ ok: true, bookings });
+  const db = getPool();
+  if (!db) {
+    return NextResponse.json({ error: "DATABASE_URL not configured" }, { status: 500 });
+  }
+  await ensureBookingsTable(db);
+  const res = await db.query(
+    `SELECT id, venue_slug AS "venueSlug", venue_name AS "venueName", customer_name AS "customerName",
+            customer_phone AS "customerPhone", slot, status, deposit_myr::float AS "depositMyr", created_at AS "createdAt"
+     FROM app_bookings ORDER BY created_at DESC`
+  );
+  return NextResponse.json({ ok: true, bookings: res.rows, storage: "postgresql" });
 }
 
 export async function POST(request: Request) {
-  const body = (await request.json()) as Partial<BookingRecord>;
+  const db = getPool();
+  if (!db) {
+    return NextResponse.json({ error: "DATABASE_URL not configured" }, { status: 500 });
+  }
+  await ensureBookingsTable(db);
+  const body = (await request.json()) as {
+    venueSlug?: string;
+    venueName?: string;
+    customerName?: string;
+    customerPhone?: string;
+    slot?: string;
+    depositMyr?: number;
+  };
   if (!body.venueName || !body.slot) {
     return NextResponse.json({ error: "venueName and slot required" }, { status: 400 });
   }
-  const record: BookingRecord = {
-    id: `BKL-${1000 + bookings.length + 1}`,
-    venueSlug: body.venueSlug ?? "arena-futsal-cheras",
-    venueName: body.venueName,
-    customerName: body.customerName ?? "Walk-in / Online",
-    customerPhone: body.customerPhone ?? "",
-    slot: body.slot,
-    status: "pending",
-    depositMyr: body.depositMyr ?? 30,
-    createdAt: new Date().toISOString(),
-  };
-  bookings.unshift(record);
-  return NextResponse.json({ ok: true, booking: record }, { status: 201 });
+  const id = `BKL-${Math.floor(1000 + Math.random() * 9000)}`;
+  const res = await db.query(
+    `INSERT INTO app_bookings (id, venue_slug, venue_name, customer_name, customer_phone, slot, status, deposit_myr)
+     VALUES ($1, $2, $3, $4, $5, $6, 'pending', $7)
+     RETURNING id, venue_slug AS "venueSlug", venue_name AS "venueName", customer_name AS "customerName",
+               customer_phone AS "customerPhone", slot, status, deposit_myr::float AS "depositMyr", created_at AS "createdAt"`,
+    [
+      id,
+      body.venueSlug ?? "arena-futsal-cheras",
+      body.venueName,
+      body.customerName ?? "Walk-in / Online",
+      body.customerPhone ?? "",
+      body.slot,
+      body.depositMyr ?? 30,
+    ]
+  );
+  return NextResponse.json({ ok: true, booking: res.rows[0] }, { status: 201 });
 }
 
 export async function PATCH(request: Request) {
-  const { id, status } = (await request.json()) as { id?: string; status?: BookingRecord["status"] };
-  const target = bookings.find((b) => b.id === id);
-  if (!target || !status) {
-    return NextResponse.json({ error: "Booking not found or invalid status" }, { status: 404 });
+  const db = getPool();
+  if (!db) {
+    return NextResponse.json({ error: "DATABASE_URL not configured" }, { status: 500 });
   }
-  target.status = status;
-  return NextResponse.json({ ok: true, booking: target });
+  await ensureBookingsTable(db);
+  const { id, status } = (await request.json()) as { id?: string; status?: string };
+  if (!id || !status) {
+    return NextResponse.json({ error: "id and status required" }, { status: 400 });
+  }
+  const res = await db.query(
+    `UPDATE app_bookings SET status = $1 WHERE id = $2
+     RETURNING id, venue_slug AS "venueSlug", venue_name AS "venueName", customer_name AS "customerName",
+               customer_phone AS "customerPhone", slot, status, deposit_myr::float AS "depositMyr", created_at AS "createdAt"`,
+    [status, id]
+  );
+  if (res.rowCount === 0) {
+    return NextResponse.json({ error: "Booking not found" }, { status: 404 });
+  }
+  return NextResponse.json({ ok: true, booking: res.rows[0] });
 }
 
 export async function DELETE(request: Request) {
+  const db = getPool();
+  if (!db) {
+    return NextResponse.json({ error: "DATABASE_URL not configured" }, { status: 500 });
+  }
+  await ensureBookingsTable(db);
   const { searchParams } = new URL(request.url);
   const id = searchParams.get("id");
-  const idx = bookings.findIndex((b) => b.id === id);
-  if (idx === -1) {
+  const res = await db.query("DELETE FROM app_bookings WHERE id = $1", [id]);
+  if (res.rowCount === 0) {
     return NextResponse.json({ error: "Booking not found" }, { status: 404 });
   }
-  bookings.splice(idx, 1);
   return NextResponse.json({ ok: true });
 }
