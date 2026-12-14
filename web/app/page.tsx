@@ -14,6 +14,8 @@ import {
   Trophy,
 } from "lucide-react";
 
+import { VENUES } from "@/lib/data/venues";
+
 const CATEGORIES = [
   { id: "sports", name: "Sports Venues", desc: "Futsal, Badminton, Pickleball", count: "42 venues", Icon: Trophy },
   { id: "barber", name: "Barbershops", desc: "Haircuts, Shaves, Grooming", count: "28 venues", Icon: Scissors },
@@ -21,38 +23,7 @@ const CATEGORIES = [
   { id: "salon", name: "Salons", desc: "Hair, Nails, Spa Treatments", count: "34 venues", Icon: Sparkles },
 ];
 
-const FEATURED_VENUES = [
-  {
-    slug: "arena-futsal-cheras",
-    name: "Arena Futsal Cheras",
-    category: "Sports",
-    area: "Cheras, KL",
-    price: "RM 90/hr",
-    nextSlot: "Tonight, 8:00 PM",
-    rating: "4.9",
-    image: "/assets/images/user-grid/user-grid-bg2.png",
-  },
-  {
-    slug: "kingsman-barber-kl",
-    name: "Kingsman Barber KL",
-    category: "Barber",
-    area: "Bangsar, KL",
-    price: "RM 45",
-    nextSlot: "Today, 5:30 PM",
-    rating: "4.8",
-    image: "/assets/images/user-grid/user-grid-bg3.png",
-  },
-  {
-    slug: "respawn-gaming-cyberjaya",
-    name: "Respawn Gaming Cyberjaya",
-    category: "Gaming",
-    area: "Cyberjaya",
-    price: "RM 12/hr",
-    nextSlot: "Tonight, 9:00 PM",
-    rating: "4.9",
-    image: "/assets/images/user-grid/user-grid-bg4.png",
-  },
-];
+const FEATURED_VENUES = VENUES.slice(0, 6);
 
 export default function PublicHomePage() {
   return (
@@ -155,7 +126,7 @@ export default function PublicHomePage() {
           <div className="lg:col-span-5">
             <div className="relative rounded-2xl overflow-hidden border border-zinc-200 aspect-[4/3] lg:aspect-[4/4.2] bg-zinc-100">
               <img
-                src="/assets/images/user-grid/user-grid-bg1.png"
+                src="/images/venues/futsal.jpg"
                 alt="BookItLah featured venue"
                 className="w-full h-full object-cover"
               />
@@ -236,7 +207,7 @@ export default function PublicHomePage() {
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <div className="absolute top-3 left-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-zinc-900">
-                    {v.category}
+                    {v.categoryLabel}
                   </div>
                   <div className="absolute top-3 right-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-semibold text-zinc-900 inline-flex items-center gap-1">
                     <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />

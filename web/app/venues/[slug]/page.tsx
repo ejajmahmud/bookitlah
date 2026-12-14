@@ -1,82 +1,105 @@
 "use client";
 
 import Link from "next/link";
+import { useParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, CalendarCheck, CheckCircle2, Clock, MapPin, QrCode } from "lucide-react";
-
-const SLOTS = ["18:00", "19:00", "20:00", "21:00", "22:00"];
+import { ArrowLeft, CalendarCheck, CheckCircle2, Clock, MapPin, QrCode, Star } from "lucide-react";
+import { VENUES } from "@/lib/data/venues";
 
 export default function VenueBookingPage() {
-  const [selectedSlot, setSelectedSlot] = useState<string>("20:00");
+  const params = useParams<{ slug: string }>();
+  const venue = VENUES.find((v) => v.slug === params?.slug) ?? VENUES[0];
+  const [selectedSlot, setSelectedSlot] = useState<string>(venue.slots[0] ?? "20:00");
   const [confirmed, setConfirmed] = useState(false);
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="max-w-4xl mx-auto px-4 h-16 flex items-center justify-between">
-          <Link href="/explore" className="inline-flex items-center gap-2 text-sm text-slate-600 hover:text-slate-900 font-medium">
+    <div className="min-h-screen bg-white text-zinc-950">
+      <header className="border-b border-zinc-200 bg-white">
+        <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+          <Link href="/explore" className="inline-flex items-center gap-2 text-sm text-zinc-600 hover:text-zinc-950 font-medium">
             <ArrowLeft className="w-4 h-4" /> Back to Explore
           </Link>
-          <Link href="/" className="flex items-center gap-2 text-lg font-bold text-slate-900">
-            <QrCode className="w-5 h-5 text-blue-600" /> BookItLah
+          <Link href="/" className="flex items-center gap-2 text-lg font-bold text-zinc-950">
+            <QrCode className="w-5 h-5 text-zinc-950" /> BookItLah
           </Link>
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 py-10 space-y-8">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 space-y-2 shadow-sm">
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-900">Instant Slot Booking</h1>
-          <p className="inline-flex items-center gap-1.5 text-sm text-slate-600">
-            <MapPin className="w-4 h-4 text-blue-600" /> Kuala Lumpur &amp; Selangor - Atomic Slot Lock Enabled
-          </p>
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-10 space-y-8">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <div className="lg:col-span-7 space-y-5">
+            <div className="rounded-2xl overflow-hidden border border-zinc-200 aspect-[16/10] bg-zinc-100">
+              <img src={venue.image} alt={venue.name} className="w-full h-full object-cover" />
+            </div>
+            <div className="space-y-2">
+              <div className="flex items-center gap-2 text-xs">
+                <span className="rounded-full bg-zinc-100 px-2.5 py-1 font-semibold text-zinc-800">{venue.categoryLabel}</span>
+                <span className="inline-flex items-center gap-1 font-semibold text-zinc-800">
+                  <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" /> {venue.rating} ({venue.reviews} reviews)
+                </span>
+              </div>
+              <h1 className="text-3xl font-bold tracking-tight text-zinc-950">{venue.name}</h1>
+              <p className="inline-flex items-center gap-1.5 text-sm text-zinc-500">
+                <MapPin className="w-4 h-4" /> {venue.area}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {venue.amenities.map((a) => (
+                <span key={a} className="rounded-lg border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-medium text-zinc-700">
+                  {a}
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="lg:col-span-5">
+            {confirmed ? (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 space-y-3">
+                <div className="flex items-center gap-2 text-emerald-700 font-bold text-lg">
+                  <CheckCircle2 className="w-5 h-5" /> Slot Reserved ({selectedSlot})
+                </div>
+                <p className="text-sm text-emerald-800">
+                  DuitNow QR deposit (RM {venue.depositMyr}.00) and WhatsApp ticket are ready for {venue.name}.
+                </p>
+              </div>
+            ) : (
+              <div className="rounded-2xl border border-zinc-200 bg-white p-6 space-y-6 shadow-sm">
+                <div className="flex items-baseline justify-between border-b border-zinc-100 pb-4">
+                  <span className="text-2xl font-bold text-zinc-950">{venue.price}</span>
+                  <span className="text-xs font-medium text-zinc-500">Deposit RM {venue.depositMyr}</span>
+                </div>
+
+                <div className="space-y-3">
+                  <h2 className="font-semibold text-sm text-zinc-950 flex items-center gap-2">
+                    <Clock className="w-4 h-4 text-zinc-700" /> Choose Time Slot
+                  </h2>
+                  <div className="grid grid-cols-3 gap-2.5">
+                    {venue.slots.map((slot) => (
+                      <button
+                        key={slot}
+                        onClick={() => setSelectedSlot(slot)}
+                        className={`rounded-lg border py-2.5 text-xs font-semibold transition-colors ${
+                          selectedSlot === slot
+                            ? "border-zinc-950 bg-zinc-950 text-white"
+                            : "border-zinc-200 bg-white text-zinc-700 hover:border-zinc-400"
+                        }`}
+                      >
+                        {slot}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => setConfirmed(true)}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-950 hover:bg-zinc-800 px-6 py-3 text-sm font-semibold text-white transition-colors"
+                >
+                  <CalendarCheck className="w-4 h-4" /> Confirm &amp; Pay RM {venue.depositMyr}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
-
-        {confirmed ? (
-          <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-6 space-y-2">
-            <div className="flex items-center gap-2 text-emerald-700 font-bold text-lg">
-              <CheckCircle2 className="w-5 h-5" /> Slot Reserved ({selectedSlot})
-            </div>
-            <p className="text-sm text-emerald-800">
-              DuitNow QR deposit link and WhatsApp ticket are ready.
-            </p>
-          </div>
-        ) : (
-          <div className="rounded-xl border border-slate-200 bg-white p-6 space-y-6 shadow-sm">
-            <div className="space-y-3">
-              <h2 className="font-semibold text-slate-900 flex items-center gap-2">
-                <Clock className="w-4 h-4 text-blue-600" /> Choose Tonight&apos;s Time Slot
-              </h2>
-              <div className="grid grid-cols-3 sm:grid-cols-5 gap-3">
-                {SLOTS.map((slot) => (
-                  <button
-                    key={slot}
-                    onClick={() => setSelectedSlot(slot)}
-                    className={`rounded-lg border py-2.5 text-sm font-semibold ${
-                      selectedSlot === slot
-                        ? "border-blue-600 bg-blue-600 text-white"
-                        : "border-slate-300 bg-slate-50 text-slate-700 hover:border-slate-400"
-                    }`}
-                  >
-                    {slot}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-4 border-t border-slate-200">
-              <div>
-                <div className="text-xs text-slate-500">DuitNow Deposit</div>
-                <div className="text-xl font-bold text-slate-900">RM 30.00</div>
-              </div>
-              <button
-                onClick={() => setConfirmed(true)}
-                className="inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 hover:bg-blue-700 px-6 py-3 text-sm font-semibold text-white"
-              >
-                <CalendarCheck className="w-4 h-4" /> Confirm &amp; Pay Deposit
-              </button>
-            </div>
-          </div>
-        )}
       </main>
     </div>
   );
