@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createResetToken } from "@/utils/db";
 import { sendMail } from "@/lib/mail/smtp";
+import { renderEmailLayout } from "@/lib/mail/templates";
 
 export async function POST(request: Request) {
   const { email } = (await request.json()) as { email?: string };
@@ -15,7 +16,12 @@ export async function POST(request: Request) {
     await sendMail({
       to: email,
       subject: "Reset your BookItLah password",
-      html: `<p>Click below to reset your BookItLah password:</p><p><a href="${resetUrl}">${resetUrl}</a></p>`,
+      html: renderEmailLayout({
+        title: "Reset your password",
+        bodyHtml: `<p>We received a request to reset your BookItLah password. This link expires in 1 hour.</p>`,
+        ctaLabel: "Reset Password",
+        ctaUrl: resetUrl,
+      }),
     }).catch(() => {});
   }
 

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createUser } from "@/utils/db";
 import { sendMail } from "@/lib/mail/smtp";
+import { renderEmailLayout } from "@/lib/mail/templates";
 
 export async function POST(request: Request) {
   try {
@@ -19,7 +20,12 @@ export async function POST(request: Request) {
     await sendMail({
       to: user.email,
       subject: "Welcome to BookItLah",
-      html: `<p>Hi ${user.name},</p><p>Your BookItLah account is ready. Sign in at <a href="https://www.bookitlah.my/auth/login">bookitlah.my</a>.</p>`,
+      html: renderEmailLayout({
+        title: `Welcome, ${user.name}!`,
+        bodyHtml: `<p>Your BookItLah account is ready. You can now manage bookings, Counter POS, staff commissions, and DuitNow QR deposits.</p>`,
+        ctaLabel: "Open Dashboard",
+        ctaUrl: "https://www.bookitlah.my/auth/login",
+      }),
     }).catch(() => {});
 
     return NextResponse.json({ ok: true, user: { id: user.id, email: user.email, name: user.name } });

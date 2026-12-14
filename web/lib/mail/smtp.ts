@@ -76,7 +76,7 @@ export async function sendMail({
   });
 
   return transporter.sendMail({
-    from: `"BookItLah" <${user}>`,
+    from: `"BookItLah Support" <${user}>`,
     to,
     subject,
     html,
