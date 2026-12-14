@@ -16,13 +16,11 @@ export async function POST(request: Request) {
 
     const user = await createUser(name, email, password);
 
-    if (process.env.SMTP_HOST && process.env.SMTP_PASS) {
-      await sendMail({
-        to: user.email,
-        subject: "Welcome to BookItLah",
-        html: `<p>Hi ${user.name},</p><p>Your BookItLah account is ready. Sign in at <a href="https://www.bookitlah.my/auth/login">bookitlah.my</a>.</p>`,
-      }).catch(() => {});
-    }
+    await sendMail({
+      to: user.email,
+      subject: "Welcome to BookItLah",
+      html: `<p>Hi ${user.name},</p><p>Your BookItLah account is ready. Sign in at <a href="https://www.bookitlah.my/auth/login">bookitlah.my</a>.</p>`,
+    }).catch(() => {});
 
     return NextResponse.json({ ok: true, user: { id: user.id, email: user.email, name: user.name } });
   } catch (err) {

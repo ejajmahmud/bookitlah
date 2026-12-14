@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   }
 
   const token = createResetToken(email);
-  if (token && process.env.SMTP_HOST && process.env.SMTP_PASS) {
+  if (token) {
     const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? "https://www.bookitlah.my";
     const resetUrl = `${appUrl}/auth/create-password?token=${token}`;
     await sendMail({
