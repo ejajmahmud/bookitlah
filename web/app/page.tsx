@@ -278,8 +278,8 @@ export default function PublicHomePage() {
             <div className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-emerald-400">
               <CheckCircle2 className="w-3.5 h-3.5" /> For Malaysian Venue Owners
             </div>
-            <h2 className="text-2xl font-bold tracking-tight">Run your entire venue on BookItLah</h2>
-            <p className="text-sm text-zinc-300">
+            <h2 className="text-2xl font-bold tracking-tight text-white">Run your entire venue on BookItLah</h2>
+            <p className="text-sm text-zinc-200">
               Counter POS, staff commissions, WhatsApp Boss Mode, DuitNow QR deposits, and built-in invoicing in one platform.
             </p>
           </div>
