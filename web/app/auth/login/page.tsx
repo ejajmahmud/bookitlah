@@ -37,7 +37,7 @@ const Login = () => {
           {/* Logo and heading */}
           <div>
             <div className="mb-2.5 inline-block max-w-[290px]">
-              <ThemeLogo />
+              <img src="/assets/images/logo-light.png" alt="BookItLah" className="h-10 w-auto" />
             </div>
 
             <h4 className="font-semibold mb-3">Sign In to your Account</h4>
