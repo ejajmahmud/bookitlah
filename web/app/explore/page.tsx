@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { ArrowUpRight, MapPin, QrCode, Search, Star } from "lucide-react";
 import { VENUES } from "@/lib/data/venues";
 
-export default function ExplorePage() {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("all");
+function ExploreContent() {
+  const searchParams = useSearchParams();
+  const [query, setQuery] = useState(searchParams.get("q") ?? "");
+  const [category, setCategory] = useState(searchParams.get("category") ?? "all");
 
   const filtered = VENUES.filter((v) => {
     const matchCat = category === "all" || v.category === category;
@@ -105,5 +107,13 @@ export default function ExplorePage() {
         </div>
       </main>
     </div>
+  );
+}
+
+export default function ExplorePage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-white" />}>
+      <ExploreContent />
+    </Suspense>
   );
 }
