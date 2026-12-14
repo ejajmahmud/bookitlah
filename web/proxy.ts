@@ -36,6 +36,8 @@ export async function proxy(req: NextRequest) {
     pathname.startsWith("/explore") ||
     pathname.startsWith("/venues") ||
     pathname.startsWith("/pricing") ||
+    pathname.startsWith("/about") ||
+    pathname.startsWith("/contact") ||
     publicRoutes.some((route) => pathname.startsWith(route));
 
   if (!session?.user && !isPublic) {
