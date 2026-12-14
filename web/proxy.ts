@@ -30,7 +30,9 @@ export async function proxy(req: NextRequest) {
     return NextResponse.redirect(new URL("/auth/login", req.url));
   }
 
-  const isPublic = publicRoutes.some((route) => pathname.startsWith(route));
+  const isPublic =
+    pathname === "/" ||
+    publicRoutes.some((route) => pathname.startsWith(route));
 
   if (!session?.user && !isPublic) {
     return NextResponse.redirect(new URL("/auth/login", req.url));
