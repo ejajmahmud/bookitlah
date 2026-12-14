@@ -7,6 +7,7 @@ import { loginSchema } from "./lib/zod"
 import { getUserFromDb } from "./utils/db"
 
 export const { handlers, signIn, signOut, auth } = NextAuth({
+  trustHost: true,
   providers: [
     Credentials({
       credentials: {
