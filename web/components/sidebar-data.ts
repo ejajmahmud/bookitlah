@@ -79,6 +79,21 @@ export const data = {
       icon: Building2,
     },
     {
+      title: "AI Assistant",
+      url: "/portal/ai",
+      icon: House,
+    },
+    {
+      title: "Reports & CSV",
+      url: "/portal/reports",
+      icon: Package,
+    },
+    {
+      title: "Calendar Sync",
+      url: "/portal/calendar-sync",
+      icon: CalendarDays,
+    },
+    {
       label: "Platform",
     },
     {
