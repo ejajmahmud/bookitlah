@@ -25,13 +25,13 @@ const PLANS = [
 
 export default function PricingPage() {
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-50">
-      <header className="border-b border-slate-800">
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <header className="border-b border-slate-200 bg-white">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-2 text-xl font-bold text-white">
-            <QrCode className="w-5 h-5 text-blue-400" /> BookItLah
+          <Link href="/" className="flex items-center gap-2 text-xl font-bold text-slate-900">
+            <QrCode className="w-5 h-5 text-blue-600" /> BookItLah
           </Link>
-          <Link href="/auth/login" className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white">
+          <Link href="/auth/login" className="rounded-lg bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-semibold text-white">
             Owner Login
           </Link>
         </div>
@@ -39,8 +39,8 @@ export default function PricingPage() {
 
       <main className="max-w-6xl mx-auto px-4 py-14 space-y-10">
         <div className="text-center space-y-3 max-w-2xl mx-auto">
-          <h1 className="text-3xl sm:text-4xl font-bold text-white">Simple SaaS Pricing for Malaysian Venues</h1>
-          <p className="text-slate-400 text-sm sm:text-base">
+          <h1 className="text-3xl sm:text-4xl font-bold text-slate-900">Simple SaaS Pricing for Malaysian Venues</h1>
+          <p className="text-slate-600 text-sm sm:text-base">
             Start with a 14-day free trial. No setup fees.
           </p>
         </div>
@@ -49,26 +49,26 @@ export default function PricingPage() {
           {PLANS.map((plan) => (
             <div
               key={plan.name}
-              className={`rounded-2xl border p-6 space-y-6 ${
-                plan.popular ? "border-blue-500 bg-slate-900" : "border-slate-800 bg-slate-900/60"
+              className={`rounded-2xl border p-6 space-y-6 bg-white shadow-sm ${
+                plan.popular ? "border-blue-600 ring-1 ring-blue-600" : "border-slate-200"
               }`}
             >
               <div>
-                <div className="text-lg font-bold text-white">{plan.name}</div>
-                <div className="text-xs text-slate-400 mt-1">{plan.desc}</div>
-                <div className="text-3xl font-extrabold text-white mt-4">{plan.price}</div>
+                <div className="text-lg font-bold text-slate-900">{plan.name}</div>
+                <div className="text-xs text-slate-500 mt-1">{plan.desc}</div>
+                <div className="text-3xl font-extrabold text-slate-900 mt-4">{plan.price}</div>
               </div>
-              <ul className="space-y-2.5 text-sm text-slate-300">
+              <ul className="space-y-2.5 text-sm text-slate-700">
                 {plan.features.map((f) => (
                   <li key={f} className="flex items-center gap-2">
-                    <Check className="w-4 h-4 text-blue-400 shrink-0" />
+                    <Check className="w-4 h-4 text-blue-600 shrink-0" />
                     <span>{f}</span>
                   </li>
                 ))}
               </ul>
               <Link
                 href="/auth/login"
-                className="block text-center rounded-lg bg-blue-600 hover:bg-blue-500 py-2.5 text-sm font-semibold text-white"
+                className="block text-center rounded-lg bg-blue-600 hover:bg-blue-700 py-2.5 text-sm font-semibold text-white"
               >
                 Start Free Trial
               </Link>
