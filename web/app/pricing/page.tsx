@@ -67,7 +67,10 @@ export default function PricingPage() {
       <header className="border-b border-zinc-200 bg-white/95 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <Link href="/" className="flex items-center gap-2 text-lg font-bold text-zinc-950">
-            <QrCode className="w-5 h-5 text-zinc-950" /> BookItLah
+            <span className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center">
+              <QrCode className="w-4 h-4" />
+            </span>
+            <span>BookIt<span className="text-blue-600">Lah</span></span>
           </Link>
           <nav className="hidden md:flex items-center gap-7 text-xs font-semibold uppercase tracking-wider text-zinc-600">
             <Link href="/explore" className="hover:text-zinc-950">Explore</Link>

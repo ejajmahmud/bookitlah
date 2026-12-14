@@ -48,7 +48,10 @@ export default function VenueBookingPage() {
             <ArrowLeft className="w-4 h-4" /> Back to Explore
           </Link>
           <Link href="/" className="flex items-center gap-2 text-lg font-bold text-zinc-950">
-            <QrCode className="w-5 h-5 text-zinc-950" /> BookItLah
+            <span className="w-7 h-7 rounded-lg bg-blue-600 text-white flex items-center justify-center">
+              <QrCode className="w-4 h-4" />
+            </span>
+            <span>BookIt<span className="text-blue-600">Lah</span></span>
           </Link>
         </div>
       </header>
