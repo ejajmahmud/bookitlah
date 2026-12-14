@@ -10,7 +10,35 @@ export default function VenueBookingPage() {
   const params = useParams<{ slug: string }>();
   const venue = VENUES.find((v) => v.slug === params?.slug) ?? VENUES[0];
   const [selectedSlot, setSelectedSlot] = useState<string>(venue.slots[0] ?? "20:00");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [confirmed, setConfirmed] = useState(false);
+
+  const handlePay = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch("/api/checkout/hitpay", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          amountMyr: venue.depositMyr,
+          venueName: venue.name,
+          slot: selectedSlot,
+        }),
+      });
+      const data = await res.json();
+      if (data.ok && data.url) {
+        window.location.href = data.url;
+        return;
+      }
+      setError(data.error ?? "Unable to start HitPay checkout");
+    } catch {
+      setError("Network error starting HitPay checkout");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-white text-zinc-950">
@@ -90,11 +118,14 @@ export default function VenueBookingPage() {
                   </div>
                 </div>
 
+                {error && <p className="text-xs text-rose-600 font-medium">{error}</p>}
                 <button
-                  onClick={() => setConfirmed(true)}
-                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-950 hover:bg-zinc-800 px-6 py-3 text-sm font-semibold text-white transition-colors"
+                  onClick={handlePay}
+                  disabled={loading}
+                  className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-zinc-950 hover:bg-zinc-800 px-6 py-3 text-sm font-semibold text-white transition-colors disabled:opacity-60"
                 >
-                  <CalendarCheck className="w-4 h-4" /> Confirm &amp; Pay RM {venue.depositMyr}
+                  <CalendarCheck className="w-4 h-4" />{" "}
+                  {loading ? "Redirecting to HitPay..." : `Confirm & Pay RM ${venue.depositMyr}`}
                 </button>
               </div>
             )}

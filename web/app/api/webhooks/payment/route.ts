@@ -3,23 +3,32 @@ import { NextResponse } from "next/server";
 
 export async function POST(request: Request) {
   const rawBody = await request.text();
-  const signature = request.headers.get("x-webhook-signature") ?? "";
-  const secret = process.env.PAYMENT_WEBHOOK_SECRET ?? "";
+  const salt = process.env.HITPAY_WEBHOOK_SALT ?? "";
 
-  if (!secret) {
-    return NextResponse.json({ error: "Webhook secret not configured" }, { status: 500 });
+  if (!salt) {
+    return NextResponse.json({ error: "HITPAY_WEBHOOK_SALT not configured" }, { status: 500 });
   }
 
-  const expected = crypto.createHmac("sha256", secret).update(rawBody).digest("hex");
+  const params = new URLSearchParams(rawBody);
+  const receivedHmac = params.get("hmac") ?? "";
+  const entries = Array.from(params.entries())
+    .filter(([k]) => k !== "hmac")
+    .sort(([a], [b]) => a.localeCompare(b));
+
+  const source = entries.map(([k, v]) => `${k}${v}`).join("");
+  const expected = crypto.createHmac("sha256", salt).update(source).digest("hex");
+
   const valid =
-    signature.length === expected.length &&
-    crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected));
+    receivedHmac.length === expected.length &&
+    crypto.timingSafeEqual(Buffer.from(receivedHmac), Buffer.from(expected));
 
   if (!valid) {
-    return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
+    return NextResponse.json({ error: "Invalid HitPay HMAC" }, { status: 401 });
   }
 
-  const payload = JSON.parse(rawBody) as { bookingId?: string; status?: string };
-  // Idempotent booking confirmation handled via Supabase service role in production
-  return NextResponse.json({ ok: true, bookingId: payload.bookingId ?? null });
+  return NextResponse.json({
+    ok: true,
+    referenceNumber: params.get("reference_number"),
+    status: params.get("status"),
+  });
 }
