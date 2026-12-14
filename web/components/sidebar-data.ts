@@ -64,6 +64,21 @@ export const data = {
       icon: Package,
     },
     {
+      title: "WhatsApp & Waitlist",
+      url: "/portal/whatsapp",
+      icon: Globe,
+    },
+    {
+      title: "Smart Pricing",
+      url: "/portal/pricing-rules",
+      icon: CreditCard,
+    },
+    {
+      title: "LHDN e-Invoices",
+      url: "/portal/einvoices",
+      icon: Building2,
+    },
+    {
       label: "Platform",
     },
     {
