@@ -32,7 +32,7 @@ export default async function Growth({ searchParams }: { searchParams: Search })
     <>
       <PageHeader title="Fill and win back" sub="Offers for quiet hours, the waitlist, lapsed customers, reviews and prepaid packages." />
       <Notice ok={p.ok} err={p.err} />
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Revenue recovered this month" value={rm(rec.total)} hint={`Against ${rm(fee)} for your package`} />
         <Stat label="Bookings after an offer" value={rec.nudged?.n ?? 0} hint={rm(rec.nudged?.cents ?? 0)} />
         <Stat label="Filled from the waitlist" value={rec.waitlisted?.n ?? 0} hint={rm(rec.waitlisted?.cents ?? 0)} />

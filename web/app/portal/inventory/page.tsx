@@ -22,7 +22,7 @@ export default async function Inventory({ searchParams }: { searchParams: Search
     <>
       <PageHeader title="Inventory" sub={`${products.length} products · stock value at cost ${rm(value)}`} />
       <Notice ok={p.ok} err={p.err} />
-      <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card title="Products">
           {products.length ? (
             <TableWrap>

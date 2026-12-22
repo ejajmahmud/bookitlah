@@ -23,7 +23,7 @@ export default async function Staff({ searchParams }: { searchParams: Search }) 
     <>
       <PageHeader title="Staff" sub={limit == null ? `${used} staff accounts, no limit on your package` : `${used} of ${limit} staff accounts used`} />
       <Notice ok={p.ok} err={p.err} />
-      <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_360px]">
         <Card>
           <TableWrap>
             <table className="bk-table">

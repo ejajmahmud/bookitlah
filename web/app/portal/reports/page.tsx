@@ -48,7 +48,7 @@ export default async function Reports({ searchParams }: { searchParams: Search }
         <a className="bk-btn-ghost" href={`/portal/reports/export?kind=bookings&${qs}`}>Bookings CSV</a>
         <PrintButton />
       </PageHeader>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Money received" value={rm(revenue)} hint={`${rm(mix?.online ?? 0)} online, ${rm(mix?.counter ?? 0)} counter`} />
         <Stat label="Cash taken" value={rm(mix?.cash ?? 0)} hint="For reconciling the till" />
         <Stat label="Bookings kept" value={counts?.kept ?? 0} hint={`${counts?.online ?? 0} online, ${counts?.whatsapp ?? 0} WhatsApp, ${counts?.counter ?? 0} counter`} />

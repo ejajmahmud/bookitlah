@@ -65,7 +65,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
         </div>
       </section>
 
-      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[1fr_340px]">
+      <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div id="book" className="min-w-0 scroll-mt-24">
           <Notice ok={p.ok} err={p.err} />
           {services.length === 0 ? (

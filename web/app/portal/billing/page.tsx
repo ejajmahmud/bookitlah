@@ -37,7 +37,7 @@ export default async function Billing({ searchParams }: { searchParams: Search }
       <PageHeader title="Billing" sub="Your package, invoices and commission." />
       <Notice ok={p.ok ?? (p.paid && b.status === "active" ? "Payment received. Thank you." : undefined)} err={p.err} />
       {upgrade ? <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">{upgrade} is part of a higher package. Choose one below to switch it on.</div> : null}
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <Stat label="Package" value={planOf(b).name} hint={launch ? "RM0 subscription, Pro package" : `${rm(planPriceCents(b))} ${b.billing_cycle === "yearly" ? "a year" : "a month"}`} />
         <Stat label="Status" value={<StatusBadge status={b.status} />} hint={launch ? `${launchDaysLeft} days left in your free year` : b.status === "trial" ? `${trialDaysLeft(b)} days left in your free trial` : b.current_period_end ? `Paid until ${new Date(b.current_period_end).toLocaleDateString("en-MY", { dateStyle: "medium", timeZone: "Asia/Kuala_Lumpur" })}` : undefined} />
         <Stat label="Commission this month" value={rm(com.reduce((s, c) => s + c.fee, 0))} hint={terms.capCents == null ? `${terms.pct}% of bookings paid online, no cap` : `2% of online bookings, capped at ${rm(COMMISSION_CAP_CENTS)} per outlet`} />

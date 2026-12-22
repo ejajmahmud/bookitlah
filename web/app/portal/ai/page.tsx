@@ -23,7 +23,7 @@ export default async function Ai({ searchParams }: { searchParams: Search }) {
     <>
       <PageHeader title="AI Assistant" sub="Ask about your own bookings, sales, staff and stock." />
       <Notice err={p.err} />
-      <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card title="Ask a question" actions={on ? <Badge tone="green">Assistant on</Badge> : <Badge tone="amber">Numbers only</Badge>}>
           <form action={askAction} className="space-y-3">
             <textarea name="q" required minLength={3} maxLength={1000} rows={3} className="bk-input" placeholder="How busy were we last weekend?" aria-label="Your question" defaultValue={last?.q ?? ""} />

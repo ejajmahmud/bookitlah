@@ -36,7 +36,7 @@ export default async function Overview({ searchParams }: { searchParams: Search 
           Your booking page is not open yet. Founding venues take payment online, so <Link href="/portal/settings" className="font-bold underline">connect your HitPay account</Link> to start taking bookings.
         </div>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Bookings today" value={sum.bookings} hint={`${sum.arrived} arrived, ${sum.pending} awaiting payment`} />
         <Stat label="Received today" value={rm(sum.revenue)} hint={`${rm(sum.online)} online, ${rm(sum.counter)} counter`} />
         <Stat label="Slots filled" value={`${sum.occupancy}%`} hint="Of today's bookable time" />

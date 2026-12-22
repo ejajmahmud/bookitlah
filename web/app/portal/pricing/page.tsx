@@ -18,7 +18,7 @@ export default async function Pricing({ searchParams }: { searchParams: Search }
     <>
       <PageHeader title="Peak and off-peak pricing" sub="Set different rates for busy and quiet hours. The first matching rule applies to a booking's start time." />
       <Notice ok={p.ok} err={p.err} />
-      <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <Card title="Rules">
           {rules.length ? (
             <TableWrap><table className="bk-table"><thead><tr><th>Name</th><th>Days</th><th>Hours</th><th>Change</th><th><span className="sr-only">Remove</span></th></tr></thead><tbody>

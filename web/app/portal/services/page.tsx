@@ -65,7 +65,7 @@ export default async function Services({ searchParams }: { searchParams: Search 
             {DAYS.map(([d, label]) => {
               const iv = hours[String(d)]?.[0];
               return (
-                <div key={d} className="grid grid-cols-[110px_1fr_1fr] items-center gap-2 text-sm">
+                <div key={d} className="grid grid-cols-[96px_minmax(0,1fr)_minmax(0,1fr)] items-center gap-2 text-sm sm:grid-cols-[110px_minmax(0,1fr)_minmax(0,1fr)]">
                   <label className="flex items-center gap-2 font-semibold"><input type="checkbox" name={`open_${d}`} defaultChecked={Boolean(iv)} /> {label}</label>
                   <input type="time" step={900} name={`from_${d}`} defaultValue={hhmm(iv?.[0] ?? 600)} aria-label={`${label} opens`} className="bk-input" />
                   <input type="time" step={900} name={`to_${d}`} defaultValue={hhmm(iv?.[1] ?? 1320)} aria-label={`${label} closes`} className="bk-input" />

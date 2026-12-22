@@ -27,7 +27,7 @@ export default async function Customers({ searchParams }: { searchParams: Search
     <>
       <PageHeader title="Customers" sub={`${rows.length} shown`} />
       <Notice ok={p.ok} err={p.err} />
-      <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card>
           <form className="mb-4 flex gap-2"><input name="q" defaultValue={p.q} placeholder="Name, phone or email" aria-label="Search customers" className="bk-input" /><button className="bk-btn-ghost">Search</button></form>
           {rows.length ? (

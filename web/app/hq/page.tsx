@@ -57,7 +57,7 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
       <main className="mx-auto max-w-7xl p-4 sm:p-6">
         <PageHeader title="Subscribers" sub={`${businesses.length} businesses · ${month}`} />
         <Notice ok={p.ok} err={p.err} />
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
           <Stat label="Paying" value={paying.length} hint={`${businesses.filter((b) => b.status === "trial").length} on trial`} />
           <Stat label="Monthly recurring" value={rm(mrr)} />
           <Stat label="Collected this month" value={rm(totals?.collected ?? 0)} />

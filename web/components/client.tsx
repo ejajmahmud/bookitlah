@@ -76,3 +76,30 @@ export function CopyButton({ text, label = "Copy" }: { text: string; label?: str
     </button>
   );
 }
+
+/** A dropdown built on <details> that also closes on Escape or a click outside it. */
+export function Dropdown({ summary, children, label }: { summary: ReactNode; children: ReactNode; label: string }) {
+  return (
+    <details
+      className="group relative shrink-0"
+      ref={(el) => {
+        if (!el) return;
+        const close = (e: Event) => {
+          if (e instanceof KeyboardEvent ? e.key === "Escape" : !el.contains(e.target as Node)) el.open = false;
+        };
+        document.addEventListener("click", close);
+        document.addEventListener("keydown", close);
+        return () => {
+          document.removeEventListener("click", close);
+          document.removeEventListener("keydown", close);
+        };
+      }}
+    >
+      <summary className="flex h-9 cursor-pointer list-none items-center gap-2 rounded-lg border border-zinc-300 px-2.5 text-sm font-semibold text-zinc-800 dark:border-zinc-700 dark:text-zinc-100 [&::-webkit-details-marker]:hidden" aria-label={label}>
+        {summary}
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="transition-transform group-open:rotate-180"><path d="M2 4l4 4 4-4" /></svg>
+      </summary>
+      <div className="absolute right-0 top-11 z-30 w-64 rounded-xl border border-zinc-200 bg-white p-2 shadow-xl dark:border-zinc-800 dark:bg-zinc-900">{children}</div>
+    </details>
+  );
+}

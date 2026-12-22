@@ -26,7 +26,7 @@ export function Register({ products, services, passes, members, booking, canAdju
     });
   const list = tab === "product" ? products : tab === "service" ? services : passes;
   return (
-    <form action={action} className="grid gap-5 xl:grid-cols-[1fr_400px]">
+    <form action={action} className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_400px]">
       <input type="hidden" name="cart" value={JSON.stringify(lines.map((l) => ({ kind: l.kind, id: l.id, qty: l.qty, memberId: l.memberId || null, name: l.name, cents: l.cents })))} />
       <section className="bk-card">
         <div className="mb-4 flex gap-2" role="tablist">

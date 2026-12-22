@@ -14,7 +14,7 @@ export function Logo({ href = "/", light = false }: { href?: string; light?: boo
 
 export function PageHeader({ title, sub, children }: { title: string; sub?: string; children?: ReactNode }) {
   return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3 sm:mb-6">
       <div>
         <h1 className="bk-h1">{title}</h1>
         {sub ? <p className="bk-muted mt-1 text-sm">{sub}</p> : null}
@@ -44,8 +44,8 @@ export function Card({ title, sub, children, className = "", actions }: { title?
 export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
   return (
     <div className="bk-card">
-      <div className="bk-muted text-xs font-semibold uppercase tracking-wide">{label}</div>
-      <div className="mt-1 text-2xl font-bold text-zinc-950 dark:text-white">{value}</div>
+      <div className="bk-muted text-[11px] font-semibold uppercase tracking-wide sm:text-xs">{label}</div>
+      <div className="mt-1 break-words text-xl font-bold text-zinc-950 sm:text-2xl dark:text-white">{value}</div>
       {hint ? <div className="bk-muted mt-1 text-xs">{hint}</div> : null}
     </div>
   );
@@ -132,11 +132,11 @@ export function Bars({ rows, format }: { rows: { label: string; value: number }[
     <div className="space-y-2">
       {rows.map((r) => (
         <div key={r.label} className="flex items-center gap-3 text-xs">
-          <div className="w-24 shrink-0 truncate text-zinc-600 dark:text-zinc-400">{r.label}</div>
+          <div className="w-20 shrink-0 truncate text-zinc-600 sm:w-24 dark:text-zinc-400">{r.label}</div>
           <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-zinc-100 dark:bg-zinc-800">
             <div className="h-full rounded-full bg-blue-600" style={{ width: `${Math.round((r.value / max) * 100)}%` }} />
           </div>
-          <div className="w-24 shrink-0 text-right font-semibold text-zinc-800 dark:text-zinc-200">{format ? format(r.value) : r.value}</div>
+          <div className="w-20 shrink-0 text-right font-semibold text-zinc-800 sm:w-24 dark:text-zinc-200">{format ? format(r.value) : r.value}</div>
         </div>
       ))}
     </div>

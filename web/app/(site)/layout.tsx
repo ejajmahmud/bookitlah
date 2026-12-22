@@ -1,46 +1,31 @@
-import { ThemeToggle } from "@/components/client";
 import { Logo } from "@/components/ui";
 import { getLang, LANGS, tr } from "@/lib/i18n";
 import { currentUser } from "@/lib/session";
 import Link from "next/link";
 import { setLangAction } from "./actions";
 import { LangSelect } from "./lang-select";
+import { SiteHeader } from "./site-header";
 
 export default async function SiteLayout({ children }: { children: React.ReactNode }) {
   const [lang, user] = await Promise.all([getLang(), currentUser()]);
   const t = tr(lang);
   return (
     <div className="flex min-h-screen flex-col bg-white dark:bg-zinc-950">
-      <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-          <Logo />
-          <nav className="hidden items-center gap-6 text-sm font-semibold text-zinc-700 md:flex dark:text-zinc-300" aria-label="Main">
-            <Link href="/explore" className="hover:text-blue-600">{t("nav_explore")}</Link>
-            <Link href="/pricing" className="hover:text-blue-600">{t("nav_pricing")}</Link>
-            <Link href="/business" className="hover:text-blue-600">{t("nav_business")}</Link>
-          </nav>
-          <div className="flex items-center gap-2">
-            <form action={setLangAction} className="hidden sm:block">
-              <LangSelect value={lang} options={LANGS.map((l) => ({ value: l.id, label: l.label }))} />
-            </form>
-            <ThemeToggle />
-            {user ? (
-              <Link href="/go" className="bk-btn bk-btn-sm">{t("nav_my")}</Link>
-            ) : (
-              <Link href="/auth/login" className="bk-btn bk-btn-sm">{t("nav_signin")}</Link>
-            )}
-          </div>
-        </div>
-        <nav className="flex items-center justify-center gap-6 border-t border-zinc-100 py-2 text-xs font-semibold text-zinc-700 md:hidden dark:border-zinc-800 dark:text-zinc-300" aria-label="Main mobile">
-          <Link href="/explore">{t("nav_explore")}</Link>
-          <Link href="/pricing">{t("nav_pricing")}</Link>
-          <Link href="/business">{t("nav_business")}</Link>
-        </nav>
-      </header>
+      <SiteHeader
+        logo={<Logo />}
+        links={[
+          { href: "/explore", label: t("nav_explore") },
+          { href: "/pricing", label: t("nav_pricing") },
+          { href: "/business", label: t("nav_business") },
+          { href: "/launch", label: "Founding offer" },
+        ]}
+        cta={user ? { href: "/go", label: t("nav_my") } : { href: "/auth/login", label: t("nav_signin") }}
+        langForm={<form action={setLangAction}><LangSelect value={lang} options={LANGS.map((l) => ({ value: l.id, label: l.label }))} /></form>}
+      />
       <div className="flex-1">{children}</div>
       <footer className="border-t border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="mx-auto grid max-w-6xl gap-8 px-4 py-10 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
-          <div>
+        <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-4 py-10 sm:px-6 lg:grid-cols-4">
+          <div className="col-span-2 lg:col-span-1">
             <Logo />
             <p className="bk-muted mt-3 text-sm">{t("footer_tag")}</p>
             <p className="bk-muted mt-3 text-xs">By Zylax Technologies, Kuala Lumpur</p>
