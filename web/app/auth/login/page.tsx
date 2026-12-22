@@ -1,57 +1,55 @@
-"use client";
+import { googleEnabled } from "@/auth";
+import { Submit } from "@/components/client";
+import { Field } from "@/components/ui";
+import { type Search, sp } from "@/lib/form";
+import { currentUser } from "@/lib/session";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { googleAction, loginAction } from "../actions";
+import { AuthShell } from "../shell";
 
-import LoginForm from "@/components/auth/login-form";
-import ThemeLogo from "@/components/shared/theme-logo";
-import AuthImage from "@/public/assets/images/auth/auth-img.png";
-import { StaticImg } from "@/types/static-image";
-import type { Metadata } from "next";
-import Image from "next/image";
+export const metadata = { title: "Sign in" };
 
-const metadata: Metadata = {
-  title: "Register & Create Account | WowDash Admin Dashboard",
-  description:
-    "Create a new user account and get started with the WowDash Admin Dashboard built with Next.js and Tailwind CSS.",
-};
-
-const forgotPassImage: StaticImg = {
-  image: AuthImage,
-};
-
-const Login = () => {
+export default async function LoginPage({ searchParams }: { searchParams: Search }) {
+  const p = await sp(searchParams);
+  if (await currentUser()) redirect("/go");
+  const next = p.next || "/go";
   return (
-    <section className="bg-white dark:bg-slate-900 flex flex-wrap min-h-screen">
-      {/* Left Image */}
-      <div className="lg:w-1/2 hidden lg:block">
-        <div className="flex items-center justify-center h-screen flex-col">
-          <Image
-            src={forgotPassImage.image}
-            alt="Auth Illustration"
-            className="object-cover w-full h-full"
-          />
+    <AuthShell
+      title="Sign in"
+      sub="Welcome back. Enter your details to continue."
+      ok={p.ok}
+      err={p.err ?? (p.error ? "Sign-in failed. Please try again." : undefined)}
+      footer={
+        <>
+          New here?{" "}
+          <Link className="bk-link" href={`/auth/register?next=${encodeURIComponent(next)}`}>
+            Create an account
+          </Link>
+        </>
+      }
+    >
+      <form action={loginAction} className="space-y-4">
+        <input type="hidden" name="next" value={next} />
+        <Field label="Email">
+          <input className="bk-input" type="email" name="email" autoComplete="email" required />
+        </Field>
+        <Field label="Password">
+          <input className="bk-input" type="password" name="password" autoComplete="current-password" required />
+        </Field>
+        <div className="text-right text-sm">
+          <Link className="bk-link" href="/auth/forgot-password">
+            Forgot password?
+          </Link>
         </div>
-      </div>
-
-      {/* Right Form */}
-      <div className="lg:w-1/2 w-full py-8 px-6 flex flex-col justify-center">
-        <div className="lg:max-w-[464px] w-full mx-auto">
-          {/* Logo and heading */}
-          <div>
-            <div className="mb-2.5 inline-block max-w-[290px]">
-              <img src="/assets/images/logo-light.png" alt="BookItLah" className="h-10 w-auto" />
-            </div>
-
-            <h4 className="font-semibold mb-3">Sign In to your Account</h4>
-            <p className="mb-8 text-neutral-500 dark:text-neutral-300 text-lg">
-              Welcome back! Please enter your details.
-            </p>
-          </div>
-
-          {/* Login Form */}
-          <LoginForm />
-        </div>
-      </div>
-    </section>
+        <Submit className="bk-btn w-full">Sign in</Submit>
+      </form>
+      {googleEnabled ? (
+        <form action={googleAction} className="mt-3">
+          <input type="hidden" name="next" value={next} />
+          <Submit className="bk-btn-ghost w-full">Continue with Google</Submit>
+        </form>
+      ) : null}
+    </AuthShell>
   );
-};
-
-export default Login;
+}

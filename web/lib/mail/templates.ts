@@ -21,8 +21,8 @@ export function renderEmailLayout({
             <td style="padding:24px 32px;border-bottom:1px solid #f4f4f5;">
               <table cellpadding="0" cellspacing="0">
                 <tr>
-                  <td style="width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#2563eb,#7c3aed);text-align:center;vertical-align:middle;color:#ffffff;font-weight:800;font-size:18px;">S</td>
-                  <td style="padding-left:12px;font-weight:700;font-size:16px;color:#09090b;">BookItLah Support</td>
+                  <td style="width:36px;height:36px;border-radius:10px;background:#2563eb;text-align:center;vertical-align:middle;color:#ffffff;font-weight:800;font-size:18px;">B</td>
+                  <td style="padding-left:12px;font-weight:700;font-size:16px;color:#09090b;">BookIt<span style="color:#2563eb;">Lah</span></td>
                 </tr>
               </table>
             </td>
@@ -33,7 +33,7 @@ export function renderEmailLayout({
               <div style="font-size:15px;line-height:1.6;color:#3f3f46;">${bodyHtml}</div>
               ${
                 ctaLabel && ctaUrl
-                  ? `<div style="margin-top:28px;"><a href="${ctaUrl}" style="display:inline-block;background:#09090b;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:8px;">${ctaLabel}</a></div>`
+                  ? `<div style="margin-top:28px;"><a href="${ctaUrl}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;font-size:14px;padding:12px 24px;border-radius:8px;">${ctaLabel}</a></div>`
                   : ""
               }
             </td>

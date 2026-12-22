@@ -1,0 +1,190 @@
+"use server";
+
+import { findUserByEmail, createUser, issueToken } from "@/lib/accounts";
+import { GRID } from "@/lib/booking";
+import { q, q1 } from "@/lib/db";
+import { back, bool, int, str } from "@/lib/form";
+import { sendEmail } from "@/lib/notify";
+import { emailInvoice } from "@/lib/payments";
+import { staffLimit } from "@/lib/plans";
+import { staffEarnings } from "@/lib/reports";
+import { atLeast, audit, portalCtx } from "@/lib/session";
+import { appUrl, escapeHtml, myNow, normPhone, parseHhmm, toCents } from "@/lib/util";
+
+// ---------- customers ----------
+export async function saveCustomerAction(fd: FormData) {
+  const ctx = await portalCtx();
+  const id = str(fd, "id", 60);
+  const name = str(fd, "name", 80);
+  if (name.length < 2) back("/portal/customers", { err: "Enter a name." });
+  const vals = [name, normPhone(str(fd, "phone", 30)), str(fd, "email", 160).toLowerCase(), str(fd, "notes", 500), bool(fd, "marketing_ok")];
+  if (id) await q("UPDATE customers SET name=$1, phone=$2, email=$3, notes=$4, marketing_ok=$5 WHERE id=$6 AND business_id=$7", [...vals, id, ctx.business.id]);
+  else await q("INSERT INTO customers (name, phone, email, notes, marketing_ok, business_id) VALUES ($1,$2,$3,$4,$5,$6)", [...vals, ctx.business.id]);
+  back("/portal/customers", { ok: "Customer saved." });
+}
+
+// ---------- inventory ----------
+export async function saveProductAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const id = str(fd, "id", 60);
+  const name = str(fd, "name", 80);
+  if (name.length < 2) back("/portal/inventory", { err: "Enter a product name." });
+  const vals = [name, str(fd, "sku", 40), toCents(str(fd, "price")), toCents(str(fd, "cost")), Math.max(0, int(fd, "low", 5))];
+  if (id) {
+    await q("UPDATE products SET name=$1, sku=$2, price_cents=$3, cost_cents=$4, low_stock_at=$5 WHERE id=$6 AND outlet_id=$7", [...vals, id, ctx.outlet.id]);
+  } else {
+    const stock = Math.max(0, int(fd, "stock", 0));
+    const p = await q1<any>("INSERT INTO products (name, sku, price_cents, cost_cents, low_stock_at, stock, outlet_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id", [...vals, stock, ctx.outlet.id]);
+    if (stock) await q("INSERT INTO stock_moves (product_id, delta, reason, by_name) VALUES ($1,$2,'Opening stock',$3)", [p.id, stock, ctx.user.name]);
+  }
+  back("/portal/inventory", { ok: "Product saved." });
+}
+
+export async function adjustStockAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const delta = int(fd, "delta", 0);
+  if (!delta) back("/portal/inventory", { err: "Enter how many units to add or remove." });
+  const p = await q1<any>("UPDATE products SET stock = GREATEST(0, stock + $3) WHERE id = $1 AND outlet_id = $2 RETURNING id, name, stock", [str(fd, "id", 60), ctx.outlet.id, delta]);
+  if (!p) back("/portal/inventory", { err: "Product not found." });
+  await q("INSERT INTO stock_moves (product_id, delta, reason, by_name) VALUES ($1,$2,$3,$4)", [p.id, delta, str(fd, "reason", 80) || (delta > 0 ? "Restock" : "Adjustment"), ctx.user.name]);
+  back("/portal/inventory", { ok: `${p.name}: ${p.stock} in stock.` });
+}
+
+export async function archiveAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const table = str(fd, "table");
+  const path = str(fd, "back", 100) || "/portal";
+  if (!["products", "services", "resources", "addons", "passes", "price_rules"].includes(table)) back(path, { err: "Unknown item." });
+  if (table === "price_rules") await q("DELETE FROM price_rules WHERE id = $1 AND outlet_id = $2", [str(fd, "id", 60), ctx.outlet.id]);
+  else await q(`UPDATE ${table} SET active = false WHERE id = $1 AND outlet_id = $2`, [str(fd, "id", 60), ctx.outlet.id]);
+  back(path, { ok: "Removed." });
+}
+
+// ---------- services, resources, add-ons, hours ----------
+export async function saveServiceAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const here = "/portal/services";
+  const id = str(fd, "id", 60);
+  const name = str(fd, "name", 80);
+  const dur = int(fd, "duration", 60);
+  if (name.length < 2) back(here, { err: "Enter a service name." });
+  if (dur < GRID || dur > 600 || dur % GRID) back(here, { err: "Duration must be a multiple of 15 minutes, up to 10 hours." });
+  const vals = [name, dur, toCents(str(fd, "price")), str(fd, "kind", 20), int(fd, "sort", 0)];
+  if (id) await q("UPDATE services SET name=$1, duration_min=$2, price_cents=$3, resource_kind=$4, sort=$5 WHERE id=$6 AND outlet_id=$7", [...vals, id, ctx.outlet.id]);
+  else await q("INSERT INTO services (name, duration_min, price_cents, resource_kind, sort, outlet_id) VALUES ($1,$2,$3,$4,$5,$6)", [...vals, ctx.outlet.id]);
+  back(here, { ok: "Service saved." });
+}
+
+export async function saveResourceAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const id = str(fd, "id", 60);
+  const name = str(fd, "name", 60);
+  if (!name) back("/portal/services", { err: "Enter a name." });
+  const vals = [name, str(fd, "kind", 20) || "court", int(fd, "sort", 0)];
+  if (id) await q("UPDATE resources SET name=$1, kind=$2, sort=$3 WHERE id=$4 AND outlet_id=$5", [...vals, id, ctx.outlet.id]);
+  else await q("INSERT INTO resources (name, kind, sort, outlet_id) VALUES ($1,$2,$3,$4)", [...vals, ctx.outlet.id]);
+  back("/portal/services", { ok: "Saved." });
+}
+
+export async function saveAddonAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const name = str(fd, "name", 60);
+  if (!name) back("/portal/services", { err: "Enter an add-on name." });
+  await q("INSERT INTO addons (name, price_cents, outlet_id) VALUES ($1,$2,$3)", [name, toCents(str(fd, "price")), ctx.outlet.id]);
+  back("/portal/services", { ok: "Add-on saved." });
+}
+
+export async function saveHoursAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const hours: Record<string, [number, number][]> = {};
+  for (let d = 0; d < 7; d++) {
+    if (!bool(fd, `open_${d}`)) { hours[String(d)] = []; continue; }
+    const a = parseHhmm(str(fd, `from_${d}`));
+    const z = parseHhmm(str(fd, `to_${d}`));
+    if (a == null || z == null || z <= a || a % GRID || z % GRID) back("/portal/services", { err: "Opening and closing times must be on 15 minute marks, with closing after opening." });
+    hours[String(d)] = [[a, z]];
+  }
+  const slot = int(fd, "slot", 60);
+  if (![15, 30, 45, 60, 90, 120].includes(slot)) back("/portal/services", { err: "Choose a slot length from the list." });
+  await q("UPDATE outlets SET open_hours = $2, slot_minutes = $3 WHERE id = $1", [ctx.outlet.id, JSON.stringify(hours), slot]);
+  await audit(ctx, "outlet.hours");
+  back("/portal/services", { ok: "Opening hours saved." });
+}
+
+// ---------- staff ----------
+export async function saveMemberAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const here = "/portal/staff";
+  const id = str(fd, "id", 60);
+  const name = str(fd, "name", 80);
+  const email = str(fd, "email", 160).toLowerCase();
+  let role = str(fd, "role");
+  if (!["staff", "manager", "owner"].includes(role)) role = "staff";
+  if (role !== "staff" && !atLeast(ctx, "owner")) back(here, { err: "Only the owner can create managers." });
+  if (name.length < 2) back(here, { err: "Enter the staff member's name." });
+  const outletId = ctx.outlets.find((o) => o.id === str(fd, "outlet", 60))?.id ?? null;
+  const pct = Math.max(0, Math.min(100, int(fd, "commission", 0)));
+  const salary = toCents(str(fd, "salary"));
+
+  if (id) {
+    const existing = await q1<any>("SELECT * FROM members WHERE id = $1 AND business_id = $2", [id, ctx.business.id]);
+    if (!existing) back(here, { err: "Staff member not found." });
+    if (existing.role === "owner") role = "owner";
+    await q("UPDATE members SET name=$1, phone=$2, role=$3, outlet_id=$4, commission_pct=$5, base_salary_cents=$6 WHERE id=$7", [name, str(fd, "phone", 30), role, outletId, pct, salary, id]);
+    back(here, { ok: "Staff member saved." });
+  }
+
+  const limit = staffLimit(ctx.business);
+  const count = (await q1<any>("SELECT COUNT(*)::int AS c FROM members WHERE business_id = $1 AND active AND role <> 'owner'", [ctx.business.id]))!.c;
+  if (limit != null && count >= limit) back(here, { err: `The Starter package includes up to ${limit} staff accounts. Upgrade to Pro for unlimited staff.` });
+  if (role === "owner") role = "manager";
+
+  let userId: string | null = null;
+  let invited = false;
+  if (email) {
+    if (await q1("SELECT 1 FROM members WHERE business_id = $1 AND email = $2 AND active", [ctx.business.id, email])) back(here, { err: "Someone with that email is already on your team." });
+    const user = (await findUserByEmail(email)) ?? (await createUser({ name, email }));
+    userId = user.id;
+    const token = await issueToken(user.id, "reset", 60 * 24 * 7);
+    invited = await sendEmail({ businessId: ctx.business.id, kind: "invite" }, email, `You have been added to ${ctx.business.name} on BookItLah`, {
+      title: `Join ${escapeHtml(ctx.business.name)}`,
+      bodyHtml: `<p>${escapeHtml(ctx.user.name || "Your manager")} added you as ${role} at <strong>${escapeHtml(ctx.business.name)}</strong>.</p><p>Set your password to sign in. The link works for 7 days.</p>`,
+      ctaLabel: "Set password and sign in",
+      ctaUrl: `${appUrl()}/auth/create-password?token=${token}`,
+    });
+  }
+  await q("INSERT INTO members (business_id, user_id, outlet_id, name, email, phone, role, commission_pct, base_salary_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [ctx.business.id, userId, outletId, name, email, str(fd, "phone", 30), role, pct, salary]);
+  await audit(ctx, "staff.added", `${name} as ${role}`);
+  back(here, { ok: email ? (invited ? `${name} added. An invitation was emailed to ${email}.` : `${name} added, but the invitation email could not be sent. Ask them to use Forgot password on the sign-in page.`) : `${name} added without a login. Add an email later to give them access.` });
+}
+
+export async function removeMemberAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "owner" });
+  const m = await q1<any>("UPDATE members SET active = false WHERE id = $1 AND business_id = $2 AND role <> 'owner' RETURNING name", [str(fd, "id", 60), ctx.business.id]);
+  if (m) await audit(ctx, "staff.removed", m.name);
+  back("/portal/staff", m ? { ok: `${m.name} no longer has access.` } : { err: "The owner cannot be removed." });
+}
+
+export async function closePayrollAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "owner", feature: "staff_commissions" });
+  const month = str(fd, "month", 7);
+  if (!/^\d{4}-\d{2}$/.test(month) || month >= myNow().month) back("/portal/commissions", { err: "Payroll can be closed for a month that has ended." });
+  const lines = await staffEarnings(ctx.business.id, month);
+  const total = lines.reduce((s, l) => s + l.total_cents, 0);
+  await q("INSERT INTO payroll_runs (business_id, month, lines, total_cents) VALUES ($1,$2,$3,$4) ON CONFLICT (business_id, month) DO UPDATE SET lines = $3, total_cents = $4", [ctx.business.id, month, JSON.stringify(lines), total]);
+  await audit(ctx, "payroll.closed", month);
+  back(`/portal/commissions?month=${month}`, { ok: `Payroll for ${month} is closed and saved.` });
+}
+
+// ---------- invoices ----------
+export async function resendInvoiceAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const inv = await q1<any>("SELECT id, email FROM invoices WHERE id = $1 AND business_id = $2", [str(fd, "id", 60), ctx.business.id]);
+  if (!inv) back("/portal/invoices", { err: "Invoice not found." });
+  const email = str(fd, "email", 160).toLowerCase();
+  if (email && email !== inv.email) await q("UPDATE invoices SET email = $2 WHERE id = $1", [inv.id, email]);
+  if (!email && !inv.email) back("/portal/invoices", { err: "Enter an email address to send the invoice to." });
+  const ok = await emailInvoice(inv.id);
+  back("/portal/invoices", ok ? { ok: "Invoice emailed." } : { err: "The email could not be sent. Check the address and try again." });
+}
+

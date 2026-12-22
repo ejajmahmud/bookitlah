@@ -1,57 +1,27 @@
-"use client";
+import { Submit } from "@/components/client";
+import { Field } from "@/components/ui";
+import { type Search, sp } from "@/lib/form";
+import { redirect } from "next/navigation";
+import { resetAction } from "../actions";
+import { AuthShell } from "../shell";
 
-import CreatePasswordComponent from "@/components/auth/create-password-component";
-import ThemeLogo from "@/components/shared/theme-logo";
-import AuthImage from "@/public/assets/images/auth/forgot-pass-img.png";
-import { StaticImg } from "@/types/static-image";
-import type { Metadata } from "next";
-import Image from "next/image";
+export const metadata = { title: "Set a new password" };
 
-const metadata: Metadata = {
-  title: "Create Password & Account Security | WowDash Admin Dashboard",
-  description:
-    "Set up and manage secure passwords for your account in the WowDash Admin Dashboard built with Next.js and Tailwind CSS.",
-};
-
-const forgotPassImage: StaticImg = {
-  image: AuthImage,
-};
-
-const CreatePassword = () => {
+export default async function CreatePasswordPage({ searchParams }: { searchParams: Search }) {
+  const p = await sp(searchParams);
+  if (!p.token) redirect("/auth/forgot-password");
   return (
-    <section className="bg-white dark:bg-slate-900 flex flex-wrap min-h-screen">
-      {/* Left Image */}
-      <div className="lg:w-1/2 hidden lg:block">
-        <div className="flex items-center justify-center h-screen flex-col">
-          <Image
-            src={forgotPassImage.image}
-            alt="Auth Illustration"
-            className="object-cover w-full h-full"
-          />
-        </div>
-      </div>
-
-      {/* Right Form */}
-      <div className="lg:w-1/2 w-full py-8 px-6 flex flex-col justify-center">
-        <div className="lg:max-w-[464px] w-full mx-auto">
-          {/* Logo and heading */}
-          <div>
-            <div className="mb-2.5 inline-block max-w-[290px]">
-              <ThemeLogo />
-            </div>
-
-            <h4 className="font-semibold mb-3">Create New Password</h4>
-            <p className="mb-8 text-neutral-500 dark:text-neutral-300 text-lg">
-              Enter your password to unlock the screen!
-            </p>
-          </div>
-
-          {/* Form */}
-          <CreatePasswordComponent />
-        </div>
-      </div>
-    </section>
+    <AuthShell title="Set a new password" sub="Choose a password you do not use anywhere else." err={p.err}>
+      <form action={resetAction} className="space-y-4">
+        <input type="hidden" name="token" value={p.token} />
+        <Field label="New password" hint="At least 8 characters, with letters and numbers.">
+          <input className="bk-input" type="password" name="password" autoComplete="new-password" required minLength={8} />
+        </Field>
+        <Field label="Repeat new password">
+          <input className="bk-input" type="password" name="confirm" autoComplete="new-password" required minLength={8} />
+        </Field>
+        <Submit className="bk-btn w-full">Save password</Submit>
+      </form>
+    </AuthShell>
   );
-};
-
-export default CreatePassword;
+}

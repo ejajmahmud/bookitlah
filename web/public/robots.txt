@@ -1,4 +1,9 @@
 User-agent: *
 Allow: /
-
-Sitemap: https://wowdash.vercel.app/sitemap.xml
+Disallow: /portal
+Disallow: /hq
+Disallow: /api
+Disallow: /booking
+Disallow: /invoice
+Disallow: /my
+Sitemap: https://www.bookitlah.my/sitemap.xml

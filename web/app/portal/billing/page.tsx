@@ -1,0 +1,89 @@
+import { Submit } from "@/components/client";
+import { Badge, Card, Notice, PageHeader, Stat, StatusBadge, TableWrap } from "@/components/ui";
+import { q, q1 } from "@/lib/db";
+import { type Search, sp } from "@/lib/form";
+import { syncPayment } from "@/lib/payments";
+import { COMMISSION_CAP_CENTS, FEATURE_LABEL, type Feature, PLANS, planOf, planPriceCents, trialDaysLeft } from "@/lib/plans";
+import { portalCtx } from "@/lib/session";
+import { myNow, rm } from "@/lib/util";
+import { cancelSubscriptionAction, changePlanAction, payInvoiceAction } from "../biz-actions";
+
+export const metadata = { title: "Billing" };
+
+export default async function Billing({ searchParams }: { searchParams: Search }) {
+  const p = await sp(searchParams);
+  let ctx = await portalCtx({ minRole: "owner", allowSuspended: true });
+  if (p.paid) {
+    const pay = await q1<any>("SELECT id FROM payments WHERE id = $1 AND business_id = $2 AND purpose = 'subscription'", [p.paid, ctx.business.id]);
+    if (pay) { await syncPayment(pay.id); ctx = await portalCtx({ minRole: "owner", allowSuspended: true }); }
+  }
+  const b = ctx.business;
+  const month = myNow().month;
+  const [invoices, com] = await Promise.all([
+    q<any>("SELECT * FROM sub_invoices WHERE business_id = $1 ORDER BY created_at DESC LIMIT 24", [b.id]),
+    q<any>("SELECT o.name, COALESCE(SUM(c.fee_cents),0)::int AS fee, COALESCE(SUM(c.base_cents),0)::int AS base FROM outlets o LEFT JOIN commissions c ON c.outlet_id = o.id AND c.month = $2 WHERE o.business_id = $1 GROUP BY o.id, o.name ORDER BY o.name", [b.id, month]),
+  ]);
+  const due = invoices.find((i) => i.status === "due");
+  const upgrade = p.upgrade && p.upgrade in FEATURE_LABEL ? FEATURE_LABEL[p.upgrade as Feature] : p.upgrade ? "That feature" : null;
+  return (
+    <>
+      <PageHeader title="Billing" sub="Your package, invoices and commission." />
+      <Notice ok={p.ok ?? (p.paid && b.status === "active" ? "Payment received. Thank you." : undefined)} err={p.err} />
+      {upgrade ? <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">{upgrade} is part of a higher package. Choose one below to switch it on.</div> : null}
+      <div className="grid gap-4 sm:grid-cols-3">
+        <Stat label="Package" value={planOf(b).name} hint={`${rm(planPriceCents(b))} ${b.billing_cycle === "yearly" ? "a year" : "a month"}`} />
+        <Stat label="Status" value={<StatusBadge status={b.status} />} hint={b.status === "trial" ? `${trialDaysLeft(b)} days left in your free trial` : b.current_period_end ? `Paid until ${new Date(b.current_period_end).toLocaleDateString("en-MY", { dateStyle: "medium", timeZone: "Asia/Kuala_Lumpur" })}` : undefined} />
+        <Stat label="Commission this month" value={rm(com.reduce((s, c) => s + c.fee, 0))} hint={`2% of online bookings, capped at ${rm(COMMISSION_CAP_CENTS)} per outlet`} />
+      </div>
+
+      {due ? (
+        <Card title={`Invoice ${due.number} is due`} sub={`Due by ${due.due_date}. The account pauses 7 days after an invoice goes unpaid.`} className="mt-5 border-amber-300 dark:border-amber-800">
+          <dl className="grid max-w-md grid-cols-2 gap-y-1 text-sm"><dt>{PLANS[due.plan as keyof typeof PLANS]?.name ?? due.plan} package, {due.period_start} to {due.period_end}</dt><dd className="text-right">{rm(due.plan_cents)}</dd><dt>Commission on earlier online bookings</dt><dd className="text-right">{rm(due.commission_cents)}</dd><dt className="font-bold">Total</dt><dd className="text-right font-bold">{rm(due.total_cents)}</dd></dl>
+          <form action={payInvoiceAction} className="mt-4"><input type="hidden" name="id" value={due.id} /><Submit>Pay {rm(due.total_cents)} now</Submit></form>
+        </Card>
+      ) : ["trial", "cancelled", "suspended"].includes(b.status) ? (
+        <Card title={b.status === "trial" ? "Subscribe now" : "Restart your subscription"} sub={b.status === "trial" ? "You can keep using the trial until it ends, or subscribe today." : "Pay for the next period to switch your account back on. Your data is all still here."} className="mt-5">
+          <form action={payInvoiceAction}><input type="hidden" name="new" value="1" /><Submit>Create invoice and pay {rm(planPriceCents(b))}</Submit></form>
+        </Card>
+      ) : null}
+
+      <Card title="Change package" className="mt-5">
+        <form action={changePlanAction} className="grid gap-3 lg:grid-cols-3">
+          {(["starter", "pro", "multi"] as const).map((id) => (
+            <label key={id} className="cursor-pointer">
+              <input type="radio" name="plan" value={id} defaultChecked={b.plan === id} className="peer sr-only" />
+              <span className="block h-full rounded-xl border border-zinc-300 p-4 text-sm peer-checked:border-blue-600 peer-checked:bg-blue-50 dark:border-zinc-700 dark:peer-checked:bg-blue-950">
+                <span className="flex items-center justify-between"><span className="text-base font-bold">{PLANS[id].name}</span>{b.plan === id ? <Badge tone="blue">Current</Badge> : null}</span>
+                <span className="mt-1 block font-semibold">{id === "multi" ? "From " : ""}{rm(PLANS[id].monthlyCents).replace(".00", "")} a month{PLANS[id].yearlyCents ? `, or ${rm(PLANS[id].yearlyCents!).replace(".00", "")} a year` : ", yearly on quote"}</span>
+                <span className="bk-muted mt-2 block text-xs">{PLANS[id].blurb}</span>
+              </span>
+            </label>
+          ))}
+          <div className="flex flex-wrap items-center gap-4 lg:col-span-3">
+            <label className="flex items-center gap-2 text-sm"><input type="radio" name="cycle" value="monthly" defaultChecked={b.billing_cycle !== "yearly"} /> Pay monthly</label>
+            <label className="flex items-center gap-2 text-sm"><input type="radio" name="cycle" value="yearly" defaultChecked={b.billing_cycle === "yearly"} /> Pay yearly, 2 months free on Starter and Pro</label>
+            <Submit>Save package</Submit>
+          </div>
+        </form>
+        <p className="bk-muted mt-3 text-xs">A change applies from your next invoice. For Multi-branch with more than 2 outlets, contact us for a quote on 012-510 9716.</p>
+      </Card>
+
+      <div className="mt-5 grid gap-5 xl:grid-cols-2">
+        <Card title={`Commission in ${month}`}>
+          <TableWrap><table className="bk-table"><thead><tr><th>Outlet</th><th>Paid online by customers</th><th>Commission</th></tr></thead><tbody>
+            {com.map((c) => <tr key={c.name}><td className="font-semibold">{c.name}</td><td>{rm(c.base)}</td><td>{rm(c.fee)}{c.fee >= COMMISSION_CAP_CENTS ? " (cap reached)" : ""}</td></tr>)}
+          </tbody></table></TableWrap>
+          <p className="bk-muted mt-3 text-xs">Walk-ins, cash and counter sales carry no commission. Each month's commission is added to the following invoice.</p>
+        </Card>
+        <Card title="Invoices">
+          {invoices.length ? <TableWrap><table className="bk-table"><thead><tr><th>Number</th><th>Period</th><th>Total</th><th>Status</th></tr></thead><tbody>
+            {invoices.map((i) => <tr key={i.id}><td className="font-semibold">{i.number}</td><td>{i.period_start} to {i.period_end}</td><td>{rm(i.total_cents)}</td><td><StatusBadge status={i.status} /></td></tr>)}
+          </tbody></table></TableWrap> : <p className="bk-muted text-sm">No invoices yet. Your first one is raised when the trial ends.</p>}
+        </Card>
+      </div>
+      {["active", "trial", "past_due"].includes(b.status) ? (
+        <form action={cancelSubscriptionAction} className="mt-8"><Submit className="bk-btn-danger" confirm="Cancel your subscription? Online booking stops straight away. Your data is kept.">Cancel subscription</Submit></form>
+      ) : null}
+    </>
+  );
+}

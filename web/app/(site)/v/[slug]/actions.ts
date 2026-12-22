@@ -1,0 +1,79 @@
+"use server";
+
+import { rateLimit } from "@/lib/accounts";
+import { q } from "@/lib/db";
+import { BookingError, createBooking } from "@/lib/booking";
+import { emit } from "@/lib/events";
+import { back, int, str } from "@/lib/form";
+import { sendBookingConfirmation } from "@/lib/messages";
+import { startBookingPayment } from "@/lib/payments";
+import { getVenue } from "@/lib/public";
+import { clientIp, currentUser } from "@/lib/session";
+import { isDate, normPhone } from "@/lib/util";
+import { redirect } from "next/navigation";
+
+export async function bookAction(fd: FormData) {
+  const slug = str(fd, "slug", 80);
+  const serviceId = str(fd, "service", 60);
+  const date = str(fd, "date", 10);
+  const here = `/v/${slug}?service=${serviceId}&date=${date}`;
+  const venue = await getVenue(slug);
+  if (!venue) redirect("/explore");
+  if (!(await rateLimit(`book:${await clientIp()}`, 12, 3600))) back(here, { err: "Too many bookings from this connection. Please try again later." });
+  const start = int(fd, "start", -1);
+  const name = str(fd, "name", 80);
+  const phone = normPhone(str(fd, "phone", 30));
+  const email = str(fd, "email", 160).toLowerCase();
+  if (!isDate(date) || start < 0) back(here, { err: "Choose a time first." });
+  if (name.length < 2) back(here, { err: "Enter your name." });
+  if (phone.length < 10) back(here, { err: "Enter a valid mobile number." });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back(here, { err: "Enter a valid email address. Your ticket and invoice are sent there." });
+  const user = await currentUser();
+  let result;
+  try {
+    result = await createBooking({
+      outlet: venue.outlet,
+      business: venue.business,
+      serviceId,
+      date,
+      startMin: start,
+      customer: { name, phone, email, userId: user?.id ?? null },
+      source: "online",
+      addonIds: fd.getAll("addon").map(String).slice(0, 10),
+      notes: str(fd, "notes", 300),
+    });
+  } catch (e) {
+    if (e instanceof BookingError) {
+      back(here, { err: e.code === "SLOT_TAKEN" ? "Someone just took that time. Please pick another." : e.code === "PAST" ? "That time has already passed." : "That time is not available." });
+    }
+    throw e;
+  }
+  const { booking } = result;
+  if (booking.status === "pending") {
+    let url: string;
+    try {
+      url = await startBookingPayment(booking, venue.outlet, { name, email, phone });
+    } catch {
+      redirect(`/booking/${booking.code}?err=${encodeURIComponent("We could not open the payment page. Use Pay now to try again; your slot is held for 15 minutes.")}`);
+    }
+    redirect(url);
+  }
+  await sendBookingConfirmation(booking.id).catch(() => {});
+  await emit(booking.business_id, "booking.confirmed", { code: booking.code, date: booking.date, start_min: booking.start_min, paid_cents: 0 });
+  redirect(`/booking/${booking.code}`);
+}
+
+export async function waitlistAction(fd: FormData) {
+  const slug = str(fd, "slug", 80);
+  const date = str(fd, "date", 10);
+  const here = `/v/${slug}?service=${str(fd, "service", 60)}&date=${date}`;
+  const venue = await getVenue(slug);
+  if (!venue || !isDate(date)) redirect("/explore");
+  if (!(await rateLimit(`wait:${await clientIp()}`, 10, 3600))) back(here, { err: "Please try again later." });
+  const name = str(fd, "name", 80);
+  const phone = normPhone(str(fd, "phone", 30));
+  const email = str(fd, "email", 160).toLowerCase();
+  if (name.length < 2 || (!phone && !email)) back(here, { err: "Enter your name and a mobile number or email." });
+  await q("INSERT INTO waitlist (outlet_id, service_id, name, phone, email, date) VALUES ($1,$2,$3,$4,$5,$6)", [venue.outlet.id, venue.services.find((s: any) => s.id === str(fd, "service", 60))?.id ?? null, name, phone, email, date]);
+  back(here, { ok: "You are on the waitlist. We will message you as soon as a slot opens." });
+}

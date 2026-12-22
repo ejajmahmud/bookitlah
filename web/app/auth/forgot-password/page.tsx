@@ -1,59 +1,32 @@
-"use client";
+import { Submit } from "@/components/client";
+import { Field } from "@/components/ui";
+import { type Search, sp } from "@/lib/form";
+import Link from "next/link";
+import { forgotAction } from "../actions";
+import { AuthShell } from "../shell";
 
-import ForgotPasswordComponent from "@/components/auth/forgot-password";
-import ThemeLogo from "@/components/shared/theme-logo";
-import AuthImage from "@/public/assets/images/auth/forgot-pass-img.png";
-import { StaticImg } from "@/types/static-image";
-import type { Metadata } from "next";
-import Image from "next/image";
+export const metadata = { title: "Forgot password" };
 
-const metadata: Metadata = {
-  title: "Forgot Password & Account Recovery | WowDash Admin Dashboard",
-  description:
-    "Recover your account by resetting your password in the WowDash Admin Dashboard built with Next.js and Tailwind CSS.",
-};
-
-const forgotPassImage: StaticImg = {
-  image: AuthImage,
-};
-
-const ForgotPassword = () => {
-
+export default async function ForgotPage({ searchParams }: { searchParams: Search }) {
+  const p = await sp(searchParams);
   return (
-    <section className="bg-white dark:bg-slate-900 flex flex-wrap min-h-screen">
-      {/* Left Image */}
-      <div className="lg:w-1/2 hidden lg:block">
-        <div className="flex items-center justify-center h-screen flex-col">
-          <Image
-            src={forgotPassImage.image}
-            alt="Auth Illustration"
-            className="object-cover w-full h-full"
-          />
-        </div>
-      </div>
-
-      {/* Right Form */}
-      <div className="lg:w-1/2 w-full py-8 px-6 flex flex-col justify-center">
-        <div className="lg:max-w-[464px] w-full mx-auto">
-          {/* Logo and heading */}
-          <div>
-            <div className="mb-2.5 inline-block max-w-[290px]">
-              <ThemeLogo />
-            </div>
-
-            <h4 className="font-semibold mb-3">Forgot Password</h4>
-            <p className="mb-8 text-neutral-500 dark:text-neutral-300 text-lg">
-              Enter the email address associated with your account and we will
-              send you a link to reset your password.
-            </p>
-          </div>
-
-          {/* Login Form */}
-          <ForgotPasswordComponent />
-        </div>
-      </div>
-    </section>
+    <AuthShell
+      title="Forgot your password?"
+      sub="Enter your email and we will send a link to set a new one."
+      ok={p.ok}
+      err={p.err}
+      footer={
+        <Link className="bk-link" href="/auth/login">
+          Back to sign in
+        </Link>
+      }
+    >
+      <form action={forgotAction} className="space-y-4">
+        <Field label="Email">
+          <input className="bk-input" type="email" name="email" autoComplete="email" required />
+        </Field>
+        <Submit className="bk-btn w-full">Send reset link</Submit>
+      </form>
+    </AuthShell>
   );
-};
-
-export default ForgotPassword;
+}

@@ -1,0 +1,339 @@
+import { q, q1, tx, type Queryable } from "@/lib/db";
+import { hasFeature } from "@/lib/plans";
+import { addDays, instantOf, myNow, normPhone, randomCode, weekdayOf } from "@/lib/util";
+
+/** Lock granularity in minutes. Slot lengths and service durations are multiples of this. */
+export const GRID = 15;
+export const HOLD_MINUTES = 15;
+export const MAX_ADVANCE_DAYS = 60;
+
+export class BookingError extends Error {
+  constructor(public code: "SLOT_TAKEN" | "CLOSED" | "PAST" | "INVALID" | "NOT_FOUND" | "TOO_LATE") {
+    super(code);
+  }
+}
+
+export type OpenHours = Record<string, [number, number][]>;
+
+export const DEFAULT_HOURS: OpenHours = Object.fromEntries(
+  [0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), [[600, 1320]]])
+) as OpenHours;
+
+export function intervalsFor(outlet: any, date: string): [number, number][] {
+  const hours = (outlet.open_hours ?? {}) as OpenHours;
+  return (hours[String(weekdayOf(date))] ?? []).filter((iv) => Array.isArray(iv) && iv[1] > iv[0]);
+}
+
+function roundTo10(cents: number) {
+  return Math.round(cents / 10) * 10;
+}
+
+/** Price of a service at a given start time, after any peak or off-peak rule. */
+export function priceAt(service: any, rules: any[], date: string, startMin: number) {
+  const wd = weekdayOf(date);
+  const rule = rules.find(
+    (r) => r.active && (r.days as number[]).includes(wd) && startMin >= r.start_min && startMin < r.end_min
+  );
+  const base = service.price_cents as number;
+  if (!rule) return { cents: base, rule: null as any };
+  return { cents: Math.max(0, roundTo10(base * (1 + rule.adjust_pct / 100))), rule };
+}
+
+export function depositFor(outlet: any, priceCents: number) {
+  if (!outlet.gateway_active) return 0;
+  const v = outlet.deposit_value as number;
+  const d = outlet.deposit_type === "fixed" ? v * 100 : Math.round((priceCents * v) / 100);
+  return Math.min(priceCents, Math.max(0, d));
+}
+
+function gridSlots(startMin: number, endMin: number) {
+  const out: number[] = [];
+  for (let m = startMin; m < endMin; m += GRID) out.push(m);
+  return out;
+}
+
+async function resourcesFor(db: Queryable, outletId: string, service: any) {
+  const rows = await db.query<any>("SELECT * FROM resources WHERE outlet_id = $1 AND active ORDER BY sort, name", [outletId]);
+  return service?.resource_kind ? rows.filter((r) => r.kind === service.resource_kind) : rows;
+}
+
+/** Release slots held by unpaid online bookings whose hold has run out. */
+export async function releaseExpiredHolds(db: Queryable = { query: q }) {
+  const stale = await db.query<{ id: string }>(
+    `UPDATE bookings SET status = 'expired', cancelled_at = now()
+     WHERE status = 'pending' AND hold_expires_at IS NOT NULL AND hold_expires_at < now() RETURNING id`
+  );
+  if (stale.length) await db.query("DELETE FROM booking_slots WHERE booking_id = ANY($1)", [stale.map((s) => s.id)]);
+  return stale.length;
+}
+
+export interface Slot {
+  start: number;
+  end: number;
+  cents: number;
+  peak: number; // adjust pct, 0 when no rule
+  free: string[]; // resource ids
+}
+
+/** Free start times for a service on a date. */
+export async function availability(outlet: any, service: any, date: string, business: any): Promise<Slot[]> {
+  const now = myNow();
+  if (date < now.date || date > addDays(now.date, MAX_ADVANCE_DAYS)) return [];
+  await releaseExpiredHolds();
+  const resources = await resourcesFor({ query: q }, outlet.id, service);
+  if (resources.length === 0) return [];
+  const ids = resources.map((r) => r.id);
+  const taken = await q<{ resource_id: string; slot_min: number }>(
+    "SELECT resource_id, slot_min FROM booking_slots WHERE date = $1 AND resource_id = ANY($2)",
+    [date, ids]
+  );
+  const busy = new Map<string, Set<number>>();
+  for (const t of taken) {
+    if (!busy.has(t.resource_id)) busy.set(t.resource_id, new Set());
+    busy.get(t.resource_id)!.add(t.slot_min);
+  }
+  const rules = hasFeature(business, "peak_pricing")
+    ? await q<any>("SELECT * FROM price_rules WHERE outlet_id = $1 AND active ORDER BY start_min", [outlet.id])
+    : [];
+  const step = Math.max(GRID, outlet.slot_minutes as number);
+  const dur = service.duration_min as number;
+  const slots: Slot[] = [];
+  for (const [open, close] of intervalsFor(outlet, date)) {
+    for (let start = open; start + dur <= close; start += step) {
+      if (date === now.date && start <= now.minutes) continue;
+      const need = gridSlots(start, start + dur);
+      const free = ids.filter((id) => !need.some((m) => busy.get(id)?.has(m)));
+      if (free.length === 0) continue;
+      const p = priceAt(service, rules, date, start);
+      slots.push({ start, end: start + dur, cents: p.cents, peak: p.rule?.adjust_pct ?? 0, free });
+    }
+  }
+  return slots;
+}
+
+export async function upsertCustomer(
+  db: Queryable,
+  businessId: string,
+  c: { name: string; phone?: string; email?: string; userId?: string | null }
+) {
+  const phone = normPhone(c.phone ?? "");
+  const email = (c.email ?? "").trim().toLowerCase();
+  let row: any = null;
+  if (phone) row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND phone = $2 LIMIT 1", [businessId, phone]))[0];
+  if (!row && email) row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND email = $2 LIMIT 1", [businessId, email]))[0];
+  if (row) {
+    const rows = await db.query(
+      `UPDATE customers SET name = CASE WHEN $2 <> '' THEN $2 ELSE name END,
+         email = CASE WHEN $3 <> '' THEN $3 ELSE email END,
+         phone = CASE WHEN $4 <> '' THEN $4 ELSE phone END,
+         user_id = COALESCE(user_id, $5) WHERE id = $1 RETURNING *`,
+      [row.id, c.name.trim(), email, phone, c.userId ?? null]
+    );
+    return rows[0];
+  }
+  const rows = await db.query(
+    "INSERT INTO customers (business_id, user_id, name, phone, email) VALUES ($1, $2, $3, $4, $5) RETURNING *",
+    [businessId, c.userId ?? null, c.name.trim() || "Guest", phone, email]
+  );
+  return rows[0];
+}
+
+export interface NewBooking {
+  outlet: any;
+  business: any;
+  serviceId: string;
+  date: string;
+  startMin: number;
+  resourceId?: string | null;
+  memberId?: string | null;
+  customer: { name: string; phone?: string; email?: string; userId?: string | null };
+  source: "online" | "counter" | "whatsapp" | "api";
+  addonIds?: string[];
+  notes?: string;
+  /** Counter staff may override the computed price. */
+  priceCentsOverride?: number | null;
+}
+
+function isUniqueViolation(err: unknown) {
+  return (err as any)?.code === "23505";
+}
+
+/**
+ * Create a booking and lock its slots in one transaction.
+ * The primary key on booking_slots makes a double sale impossible, online or at the counter.
+ */
+export async function createBooking(input: NewBooking) {
+  const { outlet, business, date, startMin } = input;
+  if (!Number.isInteger(startMin) || startMin % GRID !== 0) throw new BookingError("INVALID");
+  const now = myNow();
+  if (date < now.date || (date === now.date && startMin + GRID <= now.minutes && input.source !== "counter")) throw new BookingError("PAST");
+  if (date > addDays(now.date, MAX_ADVANCE_DAYS)) throw new BookingError("INVALID");
+
+  try {
+    return await tx(async (db) => {
+      await releaseExpiredHolds(db);
+      const service = (await db.query<any>("SELECT * FROM services WHERE id = $1 AND outlet_id = $2 AND active", [input.serviceId, outlet.id]))[0];
+      if (!service) throw new BookingError("NOT_FOUND");
+      const endMin = startMin + service.duration_min;
+      if (!intervalsFor(outlet, date).some(([o, c]) => startMin >= o && endMin <= c)) throw new BookingError("CLOSED");
+
+      const need = gridSlots(startMin, endMin);
+      let candidates = await resourcesFor(db, outlet.id, service);
+      if (input.resourceId) candidates = candidates.filter((r) => r.id === input.resourceId);
+      if (candidates.length === 0) throw new BookingError("NOT_FOUND");
+      const taken = await db.query<{ resource_id: string }>(
+        "SELECT DISTINCT resource_id FROM booking_slots WHERE date = $1 AND resource_id = ANY($2) AND slot_min = ANY($3)",
+        [date, candidates.map((r) => r.id), need]
+      );
+      const busy = new Set(taken.map((t) => t.resource_id));
+      const resource = candidates.find((r) => !busy.has(r.id));
+      if (!resource) throw new BookingError("SLOT_TAKEN");
+
+      const rules = hasFeature(business, "peak_pricing")
+        ? await db.query<any>("SELECT * FROM price_rules WHERE outlet_id = $1 AND active ORDER BY start_min", [outlet.id])
+        : [];
+      let price = priceAt(service, rules, date, startMin).cents;
+      const addons = input.addonIds?.length
+        ? await db.query<any>("SELECT id, name, price_cents FROM addons WHERE outlet_id = $1 AND active AND id = ANY($2)", [outlet.id, input.addonIds])
+        : [];
+      price += addons.reduce((s, a) => s + a.price_cents, 0);
+      if (input.priceCentsOverride != null && input.source === "counter") price = Math.max(0, input.priceCentsOverride);
+
+      const deposit = input.source === "counter" ? 0 : depositFor(outlet, price);
+      const needsPayment = deposit > 0;
+      const customer = await upsertCustomer(db, business.id, input.customer);
+
+      let booking: any = null;
+      for (let attempt = 0; attempt < 5 && !booking; attempt++) {
+        const code = randomCode("BK", 6);
+        const exists = await db.query("SELECT 1 FROM bookings WHERE code = $1", [code]);
+        if (exists.length) continue;
+        booking = (
+          await db.query<any>(
+            `INSERT INTO bookings (code, business_id, outlet_id, resource_id, service_id, customer_id, member_id, service_name,
+               date, start_min, end_min, status, source, price_cents, deposit_cents, addons, notes, hold_expires_at)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+            [
+              code,
+              business.id,
+              outlet.id,
+              resource.id,
+              service.id,
+              customer.id,
+              input.memberId ?? null,
+              service.name,
+              date,
+              startMin,
+              endMin,
+              needsPayment ? "pending" : "confirmed",
+              input.source,
+              price,
+              deposit,
+              JSON.stringify(addons.map((a) => ({ name: a.name, cents: a.price_cents }))),
+              (input.notes ?? "").slice(0, 500),
+              needsPayment ? new Date(Date.now() + HOLD_MINUTES * 60_000) : null,
+            ]
+          )
+        )[0];
+      }
+      if (!booking) throw new BookingError("INVALID");
+      for (const m of need) {
+        await db.query("INSERT INTO booking_slots (resource_id, date, slot_min, booking_id) VALUES ($1, $2, $3, $4)", [resource.id, date, m, booking.id]);
+      }
+      return { booking, customer, resource, service };
+    });
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new BookingError("SLOT_TAKEN");
+    throw err;
+  }
+}
+
+export async function getBookingByCode(code: string) {
+  return q1<any>(
+    `SELECT b.*, o.name AS outlet_name, o.slug AS outlet_slug, o.address AS outlet_address, o.phone AS outlet_phone,
+            o.cancel_hours, o.lat, o.lng, r.name AS resource_name,
+            c.name AS customer_name, c.phone AS customer_phone, c.email AS customer_email
+     FROM bookings b JOIN outlets o ON o.id = b.outlet_id JOIN resources r ON r.id = b.resource_id
+     LEFT JOIN customers c ON c.id = b.customer_id WHERE b.code = $1`,
+    [String(code ?? "").toUpperCase()]
+  );
+}
+
+/** Whether the customer may still cancel free of charge. */
+export function canCustomerCancel(b: any) {
+  if (!["pending", "confirmed"].includes(b.status)) return false;
+  return instantOf(b.date, b.start_min).getTime() - Date.now() >= (b.cancel_hours ?? 12) * 3600_000;
+}
+
+export async function cancelBooking(bookingId: string, opts: { status?: "cancelled" | "no_show" } = {}) {
+  return tx(async (db) => {
+    const b = (
+      await db.query<any>(
+        `UPDATE bookings SET status = $2, cancelled_at = now()
+         WHERE id = $1 AND status IN ('pending','confirmed','checked_in') RETURNING *`,
+        [bookingId, opts.status ?? "cancelled"]
+      )
+    )[0];
+    if (!b) return null;
+    await db.query("DELETE FROM booking_slots WHERE booking_id = $1", [b.id]);
+    return b;
+  });
+}
+
+export async function confirmBooking(db: Queryable, bookingId: string, paidCents: number) {
+  const rows = await db.query<any>(
+    `UPDATE bookings SET paid_cents = paid_cents + $2, hold_expires_at = NULL,
+       status = CASE WHEN status IN ('pending','expired') THEN 'confirmed' ELSE status END
+     WHERE id = $1 RETURNING *`,
+    [bookingId, paidCents]
+  );
+  return rows[0] ?? null;
+}
+
+/** Scan a ticket at the door. Accepts the QR token or the short booking code. */
+export async function checkIn(outletIds: string[], tokenOrCode: string) {
+  const key = String(tokenOrCode ?? "").trim();
+  if (!key) return { ok: false as const, reason: "EMPTY" };
+  const b = await q1<any>(
+    `SELECT b.*, c.name AS customer_name, r.name AS resource_name FROM bookings b
+     LEFT JOIN customers c ON c.id = b.customer_id JOIN resources r ON r.id = b.resource_id
+     WHERE (b.qr_token = $1 OR b.code = $2) AND b.outlet_id = ANY($3)`,
+    [key, key.toUpperCase(), outletIds]
+  );
+  if (!b) return { ok: false as const, reason: "NOT_FOUND" };
+  if (b.status === "checked_in" || b.status === "completed") return { ok: false as const, reason: "ALREADY", booking: b };
+  if (b.status !== "confirmed") return { ok: false as const, reason: b.status.toUpperCase(), booking: b };
+  if (b.date !== myNow().date) return { ok: false as const, reason: "WRONG_DAY", booking: b };
+  await q("UPDATE bookings SET status = 'checked_in', checked_in_at = now() WHERE id = $1", [b.id]);
+  if (b.customer_id) await q("UPDATE customers SET last_visit_at = now() WHERE id = $1", [b.customer_id]);
+  return { ok: true as const, booking: { ...b, status: "checked_in" } };
+}
+
+/** Block a resource for maintenance or a private event. Fails if anything is already booked there. */
+export async function addClosure(outletId: string, c: { resourceId: string; date: string; startMin: number; endMin: number; reason: string }) {
+  try {
+    return await tx(async (db) => {
+      const row = (
+        await db.query<any>(
+          "INSERT INTO closures (outlet_id, resource_id, date, start_min, end_min, reason) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *",
+          [outletId, c.resourceId, c.date, c.startMin, c.endMin, c.reason.slice(0, 120)]
+        )
+      )[0];
+      for (const m of gridSlots(c.startMin, c.endMin)) {
+        await db.query("INSERT INTO booking_slots (resource_id, date, slot_min, closure_id) VALUES ($1,$2,$3,$4)", [c.resourceId, c.date, m, row.id]);
+      }
+      return row;
+    });
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new BookingError("SLOT_TAKEN");
+    throw err;
+  }
+}
+
+export async function nextNumber(db: Queryable, key: string) {
+  const rows = await db.query<{ value: number }>(
+    "INSERT INTO counters (key, value) VALUES ($1, 1) ON CONFLICT (key) DO UPDATE SET value = counters.value + 1 RETURNING value",
+    [key]
+  );
+  return rows[0].value;
+}

@@ -5,6 +5,9 @@ const eslintConfig = [
   ...nextCoreWebVitals,
   ...nextTypescript,
   {
+    rules: { "@typescript-eslint/no-explicit-any": "off", "react/no-unescaped-entities": "off" },
+  },
+  {
     ignores: [
       "node_modules/**",
       ".next/**",

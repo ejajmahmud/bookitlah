@@ -1,0 +1,132 @@
+import { Submit, ThemeToggle } from "@/components/client";
+import { Badge, Card, Field, Logo, Notice, PageHeader, Stat, StatusBadge, TableWrap } from "@/components/ui";
+import { q, q1 } from "@/lib/db";
+import { type Search, sp } from "@/lib/form";
+import { mailConfigured, whatsappConfigured } from "@/lib/notify";
+import { aiConfigured } from "@/lib/ai";
+import { platformKeys } from "@/lib/payments";
+import { PLANS, planPriceCents } from "@/lib/plans";
+import { requireHq } from "@/lib/session";
+import { myNow, rm } from "@/lib/util";
+import Link from "next/link";
+import { logoutAction } from "../auth/actions";
+import { impersonateAction, setPublishedAction, updateBusinessAction } from "./actions";
+
+export const metadata = { title: "Zylax HQ", robots: { index: false } };
+export const dynamic = "force-dynamic";
+
+export default async function Hq({ searchParams }: { searchParams: Search }) {
+  const p = await sp(searchParams);
+  const user = await requireHq();
+  const month = myNow().month;
+  const [businesses, totals, leads, audit] = await Promise.all([
+    q<any>(
+      `SELECT b.*, u.email AS owner_email, u.name AS owner_name,
+              (SELECT COUNT(*)::int FROM outlets o WHERE o.business_id = b.id) AS outlets,
+              (SELECT COUNT(*)::int FROM bookings k WHERE k.business_id = b.id AND substr(k.date,1,7) = $1 AND k.status IN ('confirmed','checked_in','completed')) AS bookings,
+              (SELECT COALESCE(SUM(fee_cents),0)::int FROM commissions c WHERE c.business_id = b.id AND c.month = $1) AS commission,
+              (SELECT COALESCE(SUM(total_cents),0)::int FROM sub_invoices i WHERE i.business_id = b.id AND i.status = 'due') AS owing
+       FROM businesses b JOIN users u ON u.id = b.owner_user_id ORDER BY b.created_at DESC LIMIT 500`,
+      [month]
+    ),
+    q1<any>(
+      `SELECT (SELECT COALESCE(SUM(total_cents),0)::int FROM sub_invoices WHERE status = 'paid' AND to_char(paid_at AT TIME ZONE 'Asia/Kuala_Lumpur','YYYY-MM') = $1) AS collected,
+              (SELECT COALESCE(SUM(fee_cents),0)::int FROM commissions WHERE month = $1) AS commission,
+              (SELECT COUNT(*)::int FROM bookings WHERE substr(date,1,7) = $1 AND status IN ('confirmed','checked_in','completed')) AS bookings`,
+      [month]
+    ),
+    q<any>("SELECT * FROM leads ORDER BY created_at DESC LIMIT 10"),
+    q<any>("SELECT a.*, b.name AS business FROM audit_log a LEFT JOIN businesses b ON b.id = a.business_id WHERE a.action LIKE 'hq.%' ORDER BY a.created_at DESC LIMIT 15"),
+  ]);
+  const paying = businesses.filter((b) => b.status === "active" || b.status === "past_due");
+  const mrr = paying.reduce((s, b) => s + (b.billing_cycle === "yearly" ? Math.round(planPriceCents(b) / 12) : planPriceCents(b)), 0);
+  const sel = p.b ? businesses.find((b) => b.id === p.b) : null;
+  const [selOutlets, selInvoices] = sel
+    ? await Promise.all([q<any>("SELECT * FROM outlets WHERE business_id = $1 ORDER BY created_at", [sel.id]), q<any>("SELECT * FROM sub_invoices WHERE business_id = $1 ORDER BY created_at DESC LIMIT 12", [sel.id])])
+    : [[], []];
+  const flag = (ok: boolean, label: string) => <span className="flex items-center gap-2 text-sm"><Badge tone={ok ? "green" : "amber"}>{ok ? "On" : "Off"}</Badge>{label}</span>;
+  return (
+    <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
+      <header className="flex h-16 items-center justify-between border-b border-zinc-200 bg-white px-6 dark:border-zinc-800 dark:bg-zinc-950">
+        <div className="flex items-center gap-3"><Logo href="/hq" /><Badge tone="blue">Zylax HQ</Badge></div>
+        <div className="flex items-center gap-2"><span className="bk-muted hidden text-xs sm:block">{user.email}</span><ThemeToggle /><form action={logoutAction}><button className="bk-btn-ghost bk-btn-sm">Sign out</button></form></div>
+      </header>
+      <main className="mx-auto max-w-7xl p-4 sm:p-6">
+        <PageHeader title="Subscribers" sub={`${businesses.length} businesses · ${month}`} />
+        <Notice ok={p.ok} err={p.err} />
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
+          <Stat label="Paying" value={paying.length} hint={`${businesses.filter((b) => b.status === "trial").length} on trial`} />
+          <Stat label="Monthly recurring" value={rm(mrr)} />
+          <Stat label="Collected this month" value={rm(totals?.collected ?? 0)} />
+          <Stat label="Commission accrued" value={rm(totals?.commission ?? 0)} hint="Billed next month" />
+          <Stat label="Bookings this month" value={totals?.bookings ?? 0} />
+        </div>
+
+        {sel ? (
+          <Card title={sel.name} sub={`${sel.owner_name} · ${sel.owner_email}`} className="mt-5 border-blue-300 dark:border-blue-800" actions={<Link href="/hq" className="bk-link text-sm">Close</Link>}>
+            <div className="grid gap-6 xl:grid-cols-2">
+              <div className="space-y-4">
+                <form action={updateBusinessAction} className="grid gap-3 sm:grid-cols-2">
+                  <input type="hidden" name="id" value={sel.id} /><input type="hidden" name="op" value="plan" />
+                  <Field label="Package"><select name="plan" className="bk-input" defaultValue={sel.plan}>{Object.entries(PLANS).map(([id, pl]) => <option key={id} value={id}>{pl.name}</option>)}</select></Field>
+                  <Field label="Billing"><select name="cycle" className="bk-input" defaultValue={sel.billing_cycle}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></Field>
+                  <Field label="Extra outlets on quote" hint="Multi-branch includes 2."><input name="extra" type="number" min={0} className="bk-input" defaultValue={sel.extra_outlets} /></Field>
+                  <Field label="Quoted price per period (RM)" hint="Empty uses the list price."><input name="custom" inputMode="decimal" className="bk-input" defaultValue={sel.custom_price_cents != null ? (sel.custom_price_cents / 100).toFixed(2) : ""} /></Field>
+                  <div className="sm:col-span-2"><Submit>Save package</Submit></div>
+                </form>
+                <div className="flex flex-wrap gap-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+                  <form action={impersonateAction}><input type="hidden" name="id" value={sel.id} /><Submit className="bk-btn-ghost">Open their portal</Submit></form>
+                  <form action={updateBusinessAction} className="flex gap-1.5"><input type="hidden" name="id" value={sel.id} /><input type="hidden" name="op" value="extend" /><input name="days" type="number" min={1} max={90} defaultValue={14} aria-label="Days" className="bk-input !w-20" /><Submit className="bk-btn-ghost">Extend trial</Submit></form>
+                  <form action={updateBusinessAction}><input type="hidden" name="id" value={sel.id} /><input type="hidden" name="op" value="invoice" /><Submit className="bk-btn-ghost">Raise invoice</Submit></form>
+                  {sel.status === "suspended" || sel.status === "cancelled" ? <form action={updateBusinessAction}><input type="hidden" name="id" value={sel.id} /><input type="hidden" name="op" value="activate" /><Submit className="bk-btn-ghost">Activate</Submit></form> : <form action={updateBusinessAction}><input type="hidden" name="id" value={sel.id} /><input type="hidden" name="op" value="suspend" /><Submit className="bk-btn-danger" confirm={`Suspend ${sel.name}? Their booking pages go offline.`}>Suspend</Submit></form>}
+                </div>
+              </div>
+              <div className="space-y-4">
+                <div><h3 className="bk-label">Outlets</h3><ul className="space-y-2 text-sm">{selOutlets.map((o) => <li key={o.id} className="flex items-center justify-between gap-3"><span><a className="bk-link" href={`/v/${o.slug}`} target="_blank" rel="noopener noreferrer">{o.name}</a> <span className="bk-muted">· {o.area} · gateway {o.gateway_active ? "on" : "off"}</span></span><form action={setPublishedAction}><input type="hidden" name="id" value={o.id} /><input type="hidden" name="to" value={o.published ? "0" : "1"} /><Submit className="bk-btn-ghost bk-btn-sm">{o.published ? "Hide" : "Publish"}</Submit></form></li>)}</ul></div>
+                <div><h3 className="bk-label">Invoices</h3>{selInvoices.length ? <ul className="space-y-2 text-sm">{selInvoices.map((i) => <li key={i.id} className="flex items-center justify-between gap-3"><span>{i.number} · {rm(i.total_cents)} <span className="bk-muted">({rm(i.plan_cents)} package, {rm(i.commission_cents)} commission)</span></span><span className="flex items-center gap-2"><StatusBadge status={i.status} />{i.status === "due" ? <form action={updateBusinessAction}><input type="hidden" name="id" value={sel.id} /><input type="hidden" name="op" value="mark_paid" /><input type="hidden" name="invoice" value={i.id} /><Submit className="bk-btn-ghost bk-btn-sm" confirm="Mark as paid by bank transfer or cash?">Mark paid</Submit></form> : null}</span></li>)}</ul> : <p className="bk-muted text-sm">None yet.</p>}</div>
+              </div>
+            </div>
+          </Card>
+        ) : null}
+
+        <Card className="mt-5">
+          <TableWrap>
+            <table className="bk-table">
+              <thead><tr><th>Business</th><th>Package</th><th>Status</th><th>Outlets</th><th>Bookings</th><th>Commission</th><th>Owing</th><th>Joined</th><th><span className="sr-only">Manage</span></th></tr></thead>
+              <tbody>
+                {businesses.map((b) => (
+                  <tr key={b.id}>
+                    <td className="font-semibold">{b.name}<div className="bk-muted text-xs font-normal">{b.owner_email}</div></td>
+                    <td>{PLANS[b.plan as keyof typeof PLANS]?.name ?? b.plan}<div className="bk-muted text-xs">{b.billing_cycle}</div></td>
+                    <td><StatusBadge status={b.status} /></td><td>{b.outlets}</td><td>{b.bookings}</td><td>{rm(b.commission)}</td><td className={b.owing ? "font-bold text-amber-600" : ""}>{rm(b.owing)}</td>
+                    <td>{new Date(b.created_at).toLocaleDateString("en-MY", { dateStyle: "medium" })}</td>
+                    <td><Link className="bk-link" href={`/hq?b=${b.id}`}>Manage</Link></td>
+                  </tr>
+                ))}
+                {businesses.length === 0 ? <tr><td colSpan={9} className="bk-muted py-8 text-center">No businesses have signed up yet.</td></tr> : null}
+              </tbody>
+            </table>
+          </TableWrap>
+        </Card>
+
+        <div className="mt-5 grid gap-5 xl:grid-cols-3">
+          <Card title="Platform connections">
+            <div className="space-y-2">
+              {flag(mailConfigured(), "Email (Microsoft 365)")}
+              {flag(Boolean(platformKeys()), "HitPay for subscriptions")}
+              {flag(whatsappConfigured(), "WhatsApp Cloud API")}
+              {flag(aiConfigured(), "AI Assistant")}
+              {flag(Boolean(process.env.GOOGLE_CLIENT_ID), "Google sign-in")}
+            </div>
+          </Card>
+          <Card title="Website enquiries">
+            {leads.length ? <ul className="space-y-3 text-sm">{leads.map((l) => <li key={l.id}><strong>{l.name}</strong> <span className="bk-muted">· {l.business}</span><div className="bk-muted text-xs">{l.email} {l.phone}</div><p className="mt-0.5 text-zinc-700 dark:text-zinc-300">{l.message}</p></li>)}</ul> : <p className="bk-muted text-sm">No enquiries yet.</p>}
+          </Card>
+          <Card title="HQ activity">
+            {audit.length ? <ul className="space-y-2 text-xs">{audit.map((a) => <li key={a.id}><span className="font-semibold">{a.action}</span> · {a.business ?? ""} · {a.actor}<div className="bk-muted">{a.detail} {new Date(a.created_at).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur", dateStyle: "short", timeStyle: "short" })}</div></li>)}</ul> : <p className="bk-muted text-sm">Nothing yet.</p>}
+          </Card>
+        </div>
+      </main>
+    </div>
+  );
+}

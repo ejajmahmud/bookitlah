@@ -1,57 +1,77 @@
-"use client";
+import { googleEnabled } from "@/auth";
+import { Submit } from "@/components/client";
+import { Field } from "@/components/ui";
+import { type Search, sp } from "@/lib/form";
+import Link from "next/link";
+import { googleAction, registerAction } from "../actions";
+import { AuthShell } from "../shell";
 
-import RegisterForm from "@/components/auth/register-form";
-import ThemeLogo from "@/components/shared/theme-logo";
-import AuthImage from "@/public/assets/images/auth/auth-img.png";
-import { StaticImg } from "@/types/static-image";
-import type { Metadata } from "next";
-import Image from "next/image";
+export const metadata = { title: "Create account" };
 
-const metadata: Metadata = {
-  title: "Cards & Content Containers | WowDash Admin Dashboard",
-  description:
-    "Showcase versatile card components and content containers for organized layout in the WowDash Admin Dashboard built with Next.js and Tailwind CSS.",
-};
-
-const forgotPassImage: StaticImg = {
-  image: AuthImage,
-};
-
-const Register = () => {
+export default async function RegisterPage({ searchParams }: { searchParams: Search }) {
+  const p = await sp(searchParams);
+  const business = p.as === "business";
+  const next = p.next || (business ? "/onboarding" : "/my");
   return (
-    <section className="bg-white dark:bg-slate-900 flex flex-wrap min-h-screen">
-      {/* Left Image */}
-      <div className="lg:w-1/2 hidden lg:block">
-        <div className="flex items-center justify-center h-screen flex-col">
-          <Image
-            src={forgotPassImage.image}
-            alt="Auth Illustration"
-            className="object-cover w-full h-full"
-          />
-        </div>
-      </div>
-
-      {/* Right Form */}
-      <div className="lg:w-1/2 w-full py-8 px-6 flex flex-col justify-center">
-        <div className="lg:max-w-[464px] w-full mx-auto">
-          {/* Logo and heading */}
-          <div>
-            <div className="mb-2.5 inline-block max-w-[290px]">
-              <ThemeLogo />
-            </div>
-
-            <h4 className="font-semibold mb-3">Sign up to your Account</h4>
-            <p className="mb-8 text-neutral-500 dark:text-neutral-300 text-lg">
-              Welcome back! Please enter your details.
-            </p>
-          </div>
-
-          {/* Register Form */}
-          <RegisterForm />
-        </div>
-      </div>
-    </section>
+    <AuthShell
+      title={business ? "Start your 14-day free trial" : "Create your account"}
+      sub={business ? "No setup fee, and you can cancel anytime. Your venue details come next." : "Book faster and keep your tickets and invoices in one place."}
+      err={p.err}
+      footer={
+        <>
+          Already have an account?{" "}
+          <Link className="bk-link" href={`/auth/login?next=${encodeURIComponent(next)}`}>
+            Sign in
+          </Link>
+          {business ? null : (
+            <>
+              <br />
+              Own a venue?{" "}
+              <Link className="bk-link" href="/auth/register?as=business">
+                List your business
+              </Link>
+            </>
+          )}
+        </>
+      }
+    >
+      <form action={registerAction} className="space-y-4">
+        <input type="hidden" name="next" value={next} />
+        <input type="hidden" name="as" value={business ? "business" : ""} />
+        <Field label="Your name">
+          <input className="bk-input" name="name" autoComplete="name" required minLength={2} maxLength={80} />
+        </Field>
+        <Field label="Email">
+          <input className="bk-input" type="email" name="email" autoComplete="email" required />
+        </Field>
+        <Field label="Mobile number" hint="For booking reminders. Optional.">
+          <input className="bk-input" type="tel" name="phone" autoComplete="tel" placeholder="012-345 6789" />
+        </Field>
+        <Field label="Password" hint="At least 8 characters, with letters and numbers.">
+          <input className="bk-input" type="password" name="password" autoComplete="new-password" required minLength={8} />
+        </Field>
+        <label className="flex items-start gap-2 text-sm text-zinc-700 dark:text-zinc-300">
+          <input type="checkbox" name="terms" required className="mt-1" />
+          <span>
+            I agree to the{" "}
+            <Link className="bk-link" href="/terms" target="_blank">
+              Terms
+            </Link>{" "}
+            and{" "}
+            <Link className="bk-link" href="/privacy" target="_blank">
+              Privacy Policy
+            </Link>
+            .
+          </span>
+        </label>
+        <Submit className="bk-btn w-full">{business ? "Start free trial" : "Create account"}</Submit>
+      </form>
+      {googleEnabled ? (
+        <form action={googleAction} className="mt-3">
+          <input type="hidden" name="next" value={next} />
+          <Submit className="bk-btn-ghost w-full">Continue with Google</Submit>
+        </form>
+      ) : null}
+    </AuthShell>
   );
-};
-
-export default Register;
+}

@@ -1,0 +1,285 @@
+import { q, q1, tx, type Queryable } from "@/lib/db";
+import { confirmBooking, nextNumber } from "@/lib/booking";
+import { emit } from "@/lib/events";
+import { sendEmail } from "@/lib/notify";
+import { COMMISSION_CAP_CENTS, COMMISSION_PCT } from "@/lib/plans";
+import { appUrl, escapeHtml, fmtDate, fmtTime, hmacHex, myNow, rm, safeEqual, unseal } from "@/lib/util";
+
+const HITPAY_URL = (process.env.HITPAY_API_URL ?? "https://api.hit-pay.com/v1").replace(/\/$/, "");
+
+export interface GatewayKeys {
+  apiKey: string;
+  salt: string;
+}
+
+export function outletKeys(outlet: any): GatewayKeys | null {
+  if (!outlet?.gateway_active) return null;
+  const apiKey = unseal(outlet.hitpay_key_enc);
+  const salt = unseal(outlet.hitpay_salt_enc);
+  return apiKey && salt ? { apiKey, salt } : null;
+}
+
+export function platformKeys(): GatewayKeys | null {
+  const apiKey = process.env.HITPAY_API_KEY;
+  const salt = process.env.HITPAY_WEBHOOK_SALT;
+  return apiKey && salt ? { apiKey, salt } : null;
+}
+
+async function hitpay(keys: GatewayKeys, path: string, init?: { method?: string; body?: Record<string, unknown> }) {
+  const res = await fetch(`${HITPAY_URL}${path}`, {
+    method: init?.method ?? "GET",
+    headers: { "X-BUSINESS-API-KEY": keys.apiKey, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },
+    body: init?.body ? JSON.stringify(init.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(`HitPay ${res.status}: ${JSON.stringify(data).slice(0, 300)}`);
+  return data as any;
+}
+
+/** Check that a pair of gateway keys works, before an outlet is switched to online deposits. */
+export async function testKeys(keys: GatewayKeys) {
+  try {
+    await hitpay(keys, "/payment-requests?per_page=1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** HitPay signs webhooks with HMAC-SHA256 over the sorted key and value pairs, hmac excluded. */
+export function verifyHitpaySignature(params: URLSearchParams, salt: string) {
+  const received = params.get("hmac") ?? "";
+  const source = Array.from(params.entries())
+    .filter(([k]) => k !== "hmac")
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([k, v]) => `${k}${v}`)
+    .join("");
+  return Boolean(received) && safeEqual(received, hmacHex(salt, source));
+}
+
+/** Start an online deposit for a booking. Returns the hosted checkout address. */
+export async function startBookingPayment(booking: any, outlet: any, customer: { name?: string; email?: string; phone?: string }) {
+  const keys = outletKeys(outlet);
+  if (!keys) throw new Error("GATEWAY_INACTIVE");
+  const amount = booking.deposit_cents as number;
+  const pay = (
+    await q<any>(
+      `INSERT INTO payments (business_id, outlet_id, booking_id, purpose, amount_cents, online, date)
+       VALUES ($1,$2,$3,'booking',$4,true,$5) RETURNING *`,
+      [booking.business_id, outlet.id, booking.id, amount, myNow().date]
+    )
+  )[0];
+  const data = await hitpay(keys, "/payment-requests", {
+    method: "POST",
+    body: {
+      amount: (amount / 100).toFixed(2),
+      currency: "MYR",
+      purpose: `${outlet.name} booking ${booking.code}`.slice(0, 250),
+      reference_number: pay.id,
+      name: customer.name || undefined,
+      email: customer.email || undefined,
+      redirect_url: `${appUrl()}/booking/${booking.code}?paid=1`,
+      webhook: `${appUrl()}/api/webhooks/hitpay?o=${outlet.id}`,
+      payment_methods: ["duitnow", "fpx"],
+    },
+  }).catch(async (err) => {
+    // Some accounts have not enabled every method: retry and let HitPay offer what is available.
+    if (!/payment_methods|method/i.test(String(err.message))) throw err;
+    return hitpay(keys, "/payment-requests", {
+      method: "POST",
+      body: {
+        amount: (amount / 100).toFixed(2),
+        currency: "MYR",
+        purpose: `${outlet.name} booking ${booking.code}`.slice(0, 250),
+        reference_number: pay.id,
+        email: customer.email || undefined,
+        redirect_url: `${appUrl()}/booking/${booking.code}?paid=1`,
+        webhook: `${appUrl()}/api/webhooks/hitpay?o=${outlet.id}`,
+      },
+    });
+  });
+  await q("UPDATE payments SET provider_ref = $2, checkout_url = $3 WHERE id = $1", [pay.id, String(data.id), String(data.url)]);
+  return String(data.url);
+}
+
+/** 2% of each online booking payment, capped per outlet per month. */
+async function recordCommission(db: Queryable, pay: any) {
+  const month = (pay.date as string).slice(0, 7);
+  const used = (await db.query<{ s: number }>("SELECT COALESCE(SUM(fee_cents),0)::int AS s FROM commissions WHERE outlet_id = $1 AND month = $2", [pay.outlet_id, month]))[0].s;
+  const fee = Math.max(0, Math.min(Math.round((pay.amount_cents * COMMISSION_PCT) / 100), COMMISSION_CAP_CENTS - used));
+  await db.query(
+    "INSERT INTO commissions (business_id, outlet_id, payment_id, month, base_cents, fee_cents) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (payment_id) DO NOTHING",
+    [pay.business_id, pay.outlet_id, pay.id, month, pay.amount_cents, fee]
+  );
+}
+
+export async function createInvoice(
+  db: Queryable,
+  inv: { businessId: string; outletId: string; customerId?: string | null; bookingId?: string | null; orderId?: string | null; billTo: string; email: string; lines: { name: string; qty: number; cents: number }[]; paidCents: number }
+) {
+  const month = myNow().month.replace("-", "");
+  const seq = await nextNumber(db, `inv:${inv.businessId}:${month}`);
+  const total = inv.lines.reduce((s, l) => s + l.qty * l.cents, 0);
+  const short = inv.businessId.slice(0, 4).toUpperCase();
+  return (
+    await db.query<any>(
+      `INSERT INTO invoices (number, business_id, outlet_id, customer_id, booking_id, order_id, bill_to, email, lines, total_cents, paid_cents, date)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+      [`INV-${short}-${month}-${String(seq).padStart(4, "0")}`, inv.businessId, inv.outletId, inv.customerId ?? null, inv.bookingId ?? null, inv.orderId ?? null, inv.billTo, inv.email, JSON.stringify(inv.lines), total, inv.paidCents, myNow().date]
+    )
+  )[0];
+}
+
+export async function emailInvoice(invoiceId: string) {
+  const inv = await q1<any>("SELECT i.*, o.name AS outlet_name FROM invoices i JOIN outlets o ON o.id = i.outlet_id WHERE i.id = $1", [invoiceId]);
+  if (!inv?.email) return false;
+  const rows = (inv.lines as any[])
+    .map((l) => `<tr><td style="padding:6px 0;">${escapeHtml(l.name)} x ${l.qty}</td><td style="padding:6px 0;text-align:right;">${rm(l.qty * l.cents)}</td></tr>`)
+    .join("");
+  const ok = await sendEmail({ businessId: inv.business_id, outletId: inv.outlet_id, kind: "invoice" }, inv.email, `Invoice ${inv.number} from ${inv.outlet_name}`, {
+    title: `Invoice ${inv.number}`,
+    bodyHtml: `<p>${escapeHtml(inv.outlet_name)} &middot; ${fmtDate(inv.date)}</p>
+      <table width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-top:1px solid #e4e4e7;margin-top:8px;">${rows}
+      <tr><td style="padding:10px 0;border-top:1px solid #e4e4e7;font-weight:700;">Total</td><td style="padding:10px 0;border-top:1px solid #e4e4e7;text-align:right;font-weight:700;">${rm(inv.total_cents)}</td></tr>
+      <tr><td style="padding:2px 0;">Paid</td><td style="padding:2px 0;text-align:right;">${rm(inv.paid_cents)}</td></tr>
+      <tr><td style="padding:2px 0;">Balance</td><td style="padding:2px 0;text-align:right;">${rm(Math.max(0, inv.total_cents - inv.paid_cents))}</td></tr></table>`,
+    ctaLabel: "View invoice",
+    ctaUrl: `${appUrl()}/invoice/${inv.id}`,
+  });
+  if (ok) await q("UPDATE invoices SET emailed_at = now() WHERE id = $1", [inv.id]);
+  return ok;
+}
+
+/**
+ * Mark a payment as received. Safe to call more than once: only the first call has any effect.
+ * Confirms the booking, records commission, issues the invoice and tells the customer.
+ */
+export async function settlePayment(paymentId: string, providerPaymentId = "", method = "") {
+  const result = await tx(async (db) => {
+    const pay = (
+      await db.query<any>(
+        "UPDATE payments SET status = 'paid', paid_at = now(), provider_payment_id = $2, method = CASE WHEN $3 <> '' THEN $3 ELSE method END WHERE id = $1 AND status = 'pending' RETURNING *",
+        [paymentId, providerPaymentId, method]
+      )
+    )[0];
+    if (!pay) return null;
+
+    if (pay.purpose === "subscription") {
+      const inv = (await db.query<any>("UPDATE sub_invoices SET status = 'paid', paid_at = now() WHERE id = $1 RETURNING *", [pay.sub_invoice_id]))[0];
+      if (inv) {
+        await db.query(
+          "UPDATE businesses SET status = 'active', current_period_end = GREATEST(COALESCE(current_period_end, now()), $2::timestamptz) WHERE id = $1",
+          [inv.business_id, new Date(`${inv.period_end}T16:00:00Z`)]
+        );
+      }
+      return { pay, booking: null, invoice: null, conflict: false };
+    }
+
+    let booking = (await db.query<any>("SELECT * FROM bookings WHERE id = $1", [pay.booking_id]))[0];
+    if (!booking) return { pay, booking: null, invoice: null, conflict: false };
+    let conflict = false;
+    if (booking.status === "expired" || booking.status === "cancelled") {
+      // The hold ran out before the money arrived. Take the slot back if it is still free.
+      const need: number[] = [];
+      for (let m = booking.start_min; m < booking.end_min; m += 15) need.push(m);
+      const taken = await db.query("SELECT 1 FROM booking_slots WHERE resource_id = $1 AND date = $2 AND slot_min = ANY($3) LIMIT 1", [booking.resource_id, booking.date, need]);
+      if (taken.length) conflict = true;
+      else {
+        for (const m of need) await db.query("INSERT INTO booking_slots (resource_id, date, slot_min, booking_id) VALUES ($1,$2,$3,$4)", [booking.resource_id, booking.date, m, booking.id]);
+        await db.query("UPDATE bookings SET status = 'expired', cancelled_at = NULL WHERE id = $1", [booking.id]);
+      }
+    }
+    if (conflict) {
+      await db.query("UPDATE payments SET status = 'refund_due' WHERE id = $1", [pay.id]);
+      return { pay, booking, invoice: null, conflict: true };
+    }
+    booking = await confirmBooking(db, booking.id, pay.amount_cents);
+    await recordCommission(db, pay);
+    const cust = booking.customer_id ? (await db.query<any>("SELECT * FROM customers WHERE id = $1", [booking.customer_id]))[0] : null;
+    const lines = [{ name: `${booking.service_name} on ${fmtDate(booking.date)} at ${fmtTime(booking.start_min)}`, qty: 1, cents: booking.price_cents - (booking.addons as any[]).reduce((s, a) => s + a.cents, 0) }, ...(booking.addons as any[]).map((a) => ({ name: a.name, qty: 1, cents: a.cents }))];
+    const invoice = await createInvoice(db, { businessId: pay.business_id, outletId: pay.outlet_id, customerId: booking.customer_id, bookingId: booking.id, billTo: cust?.name ?? "", email: cust?.email ?? "", lines, paidCents: booking.paid_cents });
+    return { pay, booking, invoice, conflict: false, cust };
+  });
+  if (!result) return null;
+
+  if (result.conflict) {
+    await refundPayment(result.pay.id).catch(() => {});
+  } else if (result.booking) {
+    const { booking, invoice } = result as any;
+    const cust = (result as any).cust;
+    const { sendBookingConfirmation } = await import("@/lib/messages");
+    await sendBookingConfirmation(booking.id).catch(() => {});
+    if (invoice && cust?.email) await emailInvoice(invoice.id).catch(() => {});
+    await emit(booking.business_id, "booking.confirmed", { code: booking.code, date: booking.date, start_min: booking.start_min, paid_cents: booking.paid_cents });
+  }
+  return result;
+}
+
+/** Ask HitPay whether a pending payment has gone through. Used when the customer returns before the webhook lands. */
+export async function syncPayment(paymentId: string) {
+  const pay = await q1<any>("SELECT * FROM payments WHERE id = $1", [paymentId]);
+  if (!pay || pay.status !== "pending" || !pay.provider_ref) return pay;
+  const keys = pay.purpose === "subscription" ? platformKeys() : outletKeys(await q1("SELECT * FROM outlets WHERE id = $1", [pay.outlet_id]));
+  if (!keys) return pay;
+  try {
+    const data = await hitpay(keys, `/payment-requests/${pay.provider_ref}`);
+    if (data.status === "completed") {
+      const p = Array.isArray(data.payments) ? data.payments.find((x: any) => x.status === "succeeded") ?? data.payments[0] : null;
+      await settlePayment(pay.id, String(p?.id ?? ""), String(p?.payment_type ?? ""));
+    }
+  } catch {
+    // leave pending; the webhook will settle it
+  }
+  return q1<any>("SELECT * FROM payments WHERE id = $1", [paymentId]);
+}
+
+/** Send an online payment back to the customer through the outlet's gateway. */
+export async function refundPayment(paymentId: string) {
+  const pay = await q1<any>("SELECT * FROM payments WHERE id = $1", [paymentId]);
+  if (!pay || !["paid", "refund_due"].includes(pay.status)) return false;
+  const outlet = await q1<any>("SELECT * FROM outlets WHERE id = $1", [pay.outlet_id]);
+  const keys = outletKeys(outlet);
+  if (!keys || !pay.provider_payment_id) {
+    await q("UPDATE payments SET status = 'refund_due' WHERE id = $1", [pay.id]);
+    return false;
+  }
+  try {
+    await hitpay(keys, "/refund", { method: "POST", body: { payment_id: pay.provider_payment_id, amount: (pay.amount_cents / 100).toFixed(2) } });
+    await tx(async (db) => {
+      await db.query("UPDATE payments SET status = 'refunded' WHERE id = $1", [pay.id]);
+      await db.query("DELETE FROM commissions WHERE payment_id = $1", [pay.id]);
+      if (pay.booking_id) await db.query("UPDATE bookings SET paid_cents = GREATEST(0, paid_cents - $2) WHERE id = $1", [pay.booking_id, pay.amount_cents]);
+    });
+    return true;
+  } catch {
+    await q("UPDATE payments SET status = 'refund_due' WHERE id = $1", [pay.id]);
+    return false;
+  }
+}
+
+/** Start checkout for a subscription invoice, paid to Zylax. */
+export async function startSubscriptionPayment(inv: any, email: string) {
+  const keys = platformKeys();
+  if (!keys) throw new Error("GATEWAY_INACTIVE");
+  const pay = (
+    await q<any>(
+      "INSERT INTO payments (business_id, sub_invoice_id, purpose, amount_cents, online, date) VALUES ($1,$2,'subscription',$3,true,$4) RETURNING *",
+      [inv.business_id, inv.id, inv.total_cents, myNow().date]
+    )
+  )[0];
+  const data = await hitpay(keys, "/payment-requests", {
+    method: "POST",
+    body: {
+      amount: (inv.total_cents / 100).toFixed(2),
+      currency: "MYR",
+      purpose: `BookItLah subscription ${inv.number}`,
+      reference_number: pay.id,
+      email: email || undefined,
+      redirect_url: `${appUrl()}/portal/billing?paid=${pay.id}`,
+      webhook: `${appUrl()}/api/webhooks/hitpay?o=platform`,
+    },
+  });
+  await q("UPDATE payments SET provider_ref = $2, checkout_url = $3 WHERE id = $1", [pay.id, String(data.id), String(data.url)]);
+  await q("UPDATE sub_invoices SET checkout_url = $2 WHERE id = $1", [inv.id, String(data.url)]);
+  return String(data.url);
+}
