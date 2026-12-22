@@ -60,6 +60,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             <ul className="space-y-1.5 text-zinc-600 dark:text-zinc-400">
               <li><Link href="/business" className="hover:text-blue-600">What you get</Link></li>
               <li><Link href="/pricing" className="hover:text-blue-600">Packages and pricing</Link></li>
+              <li><Link href="/launch" className="hover:text-blue-600">Founding venue offer</Link></li>
               <li><Link href="/auth/register?as=business" className="hover:text-blue-600">Start free trial</Link></li>
               <li><Link href="/auth/login" className="hover:text-blue-600">Owner sign in</Link></li>
             </ul>

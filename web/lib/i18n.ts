@@ -23,6 +23,7 @@ const D = {
   cat_barber: { en: "Barbershops", ms: "Kedai gunting", zh: "理发店" },
   cat_gaming: { en: "Gaming centres", ms: "Pusat permainan", zh: "电竞中心" },
   cat_salon: { en: "Salons", ms: "Salun", zh: "美发沙龙" },
+  cat_other: { en: "Other venues", ms: "Premis lain", zh: "其他场馆" },
   all: { en: "All", ms: "Semua", zh: "全部" },
   browse: { en: "Browse by type", ms: "Lihat mengikut jenis", zh: "按类型浏览" },
   featured: { en: "Bookable now", ms: "Boleh ditempah sekarang", zh: "现在可预订" },

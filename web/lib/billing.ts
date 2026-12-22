@@ -22,7 +22,8 @@ export async function raiseInvoice(business: any) {
     if (open) return open;
     const planCents = planPriceCents(business);
     const start = today;
-    const end = periodEnd(start, business.billing_cycle);
+    // A launch offer invoice carries commission only and does not start a paid period.
+    const end = business.plan === "launch" ? today : periodEnd(start, business.billing_cycle);
     const seq = await nextNumber(db, "subinv");
     const inv = (
       await db.query<any>(
@@ -46,9 +47,19 @@ export async function runBilling() {
   const today = myNow().date;
   const due = await q<any>(
     `SELECT * FROM businesses WHERE (status = 'trial' AND trial_ends_at <= now())
-        OR (status = 'active' AND current_period_end IS NOT NULL AND current_period_end <= now())`
+        OR (status = 'active' AND plan <> 'launch' AND current_period_end IS NOT NULL AND current_period_end <= now())`
   );
   for (const b of due) {
+    await raiseInvoice(b);
+    await q("UPDATE businesses SET status = 'past_due' WHERE id = $1", [b.id]);
+  }
+  // Launch offer venues pay no subscription: each month they are invoiced for the commission of earlier months.
+  const owing = await q<any>(
+    `SELECT b.* FROM businesses b WHERE b.plan = 'launch' AND b.status = 'active'
+       AND EXISTS (SELECT 1 FROM commissions c WHERE c.business_id = b.id AND c.sub_invoice_id IS NULL AND c.month < $1 AND c.fee_cents > 0)`,
+    [today.slice(0, 7)]
+  );
+  for (const b of owing) {
     await raiseInvoice(b);
     await q("UPDATE businesses SET status = 'past_due' WHERE id = $1", [b.id]);
   }
@@ -57,7 +68,7 @@ export async function runBilling() {
     [today]
   );
   for (const b of late) await q("UPDATE businesses SET status = 'suspended' WHERE id = $1", [b.id]);
-  return { raised: due.length, suspended: late.length };
+  return { raised: due.length + owing.length, suspended: late.length };
 }
 
 export async function changePlan(businessId: string, plan: PlanId, cycle: "monthly" | "yearly") {

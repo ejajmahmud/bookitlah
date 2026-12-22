@@ -33,6 +33,7 @@ export default function Business() {
         <p className="bk-muted mt-5 max-w-2xl text-lg">Built in Kuala Lumpur by Zylax Technologies for sports venues, barbershops, gaming centres and salons. From RM79 a month, with a 14-day free trial and no setup fee.</p>
         <div className="mt-7 flex flex-wrap gap-3">
           <Link href="/auth/register?as=business" className="bk-btn !px-6 !py-3">Start free trial</Link>
+          <Link href="/launch" className="bk-btn-ghost !px-6 !py-3">Founding venue offer</Link>
           <Link href="/pricing" className="bk-btn-ghost !px-6 !py-3">See packages</Link>
         </div>
       </section>

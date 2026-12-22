@@ -1,7 +1,8 @@
 "use server";
 
 import { askAssistant } from "@/lib/ai";
-import { changePlan, raiseInvoice } from "@/lib/billing";
+import { changePlan, raiseInvoice, runBilling } from "@/lib/billing";
+import { leaveLaunch } from "@/lib/launch";
 import { q, q1, tx } from "@/lib/db";
 import { back, bool, int, str } from "@/lib/form";
 import { sendCampaign } from "@/lib/messages";
@@ -200,9 +201,26 @@ export async function changePlanAction(fd: FormData) {
     const staff = (await q1<any>("SELECT COUNT(*)::int AS c FROM members WHERE business_id = $1 AND active AND role <> 'owner'", [ctx.business.id]))!.c;
     if (staff > 5) back("/portal/billing", { err: `Starter covers up to 5 staff accounts and you have ${staff}. Remove some first, or stay on Pro.` });
   }
+  if (ctx.business.plan === "launch") {
+    if (plan !== "starter" && plan !== "pro") back("/portal/billing", { err: "Choose Starter or Pro. For Multi-branch, contact us for a quote." });
+    if (str(fd, "confirm_leave") !== "on") back("/portal/billing", { err: "Tick the box to confirm you are leaving the founding venue offer. This cannot be reversed." });
+    await leaveLaunch(ctx.business.id, plan, "now");
+    await q("UPDATE businesses SET billing_cycle = $2 WHERE id = $1", [ctx.business.id, cycle]);
+    await runBilling();
+    await audit(ctx, "launch.left_early", `moved to ${plan} ${cycle}`);
+    back("/portal/billing", { ok: "You are now on a paid package with the 2% rate. Your first invoice is ready below." });
+  }
   await changePlan(ctx.business.id, plan, cycle);
   await audit(ctx, "plan.changed", `${plan} ${cycle}`);
   back("/portal/billing", { ok: "Package updated." });
+}
+
+export async function nextPlanAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "owner", allowSuspended: true });
+  const plan = str(fd, "next") === "pro" ? "pro" : "starter";
+  await q("UPDATE businesses SET next_plan = $2 WHERE id = $1 AND plan = 'launch'", [ctx.business.id, plan]);
+  await audit(ctx, "launch.next_plan", plan);
+  back("/portal/billing", { ok: `Noted. When your free year ends you move to ${plan === "pro" ? "Pro" : "Starter"}.` });
 }
 
 export async function payInvoiceAction(fd: FormData) {

@@ -31,6 +31,7 @@ export default async function Settings({ searchParams }: { searchParams: Search 
             <Field label="Map latitude" hint="Optional. Without it the address is used."><input name="lat" inputMode="decimal" className="bk-input" defaultValue={o.lat ?? ""} /></Field>
             <Field label="Map longitude"><input name="lng" inputMode="decimal" className="bk-input" defaultValue={o.lng ?? ""} /></Field>
             <Field label="Google review link" className="sm:col-span-2"><input name="google_review_url" type="url" className="bk-input" defaultValue={o.google_review_url} /></Field>
+            {ctx.business.plan === "launch" ? <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs text-blue-900 sm:col-span-2 dark:bg-blue-950 dark:text-blue-200">As a founding venue, bookings on your page are paid in full online, so the deposit settings below do not apply until you move to a paid package.</p> : null}
             <Field label="Deposit"><select name="deposit_type" className="bk-input" defaultValue={o.deposit_type}><option value="percent">Percentage of the price</option><option value="fixed">Fixed amount in RM</option></select></Field>
             <Field label="Deposit value" hint="50 means 50%, or RM50 if fixed. Use 100% to take full payment."><input name="deposit_value" type="number" min={0} className="bk-input" defaultValue={o.deposit_value} /></Field>
             <Field label="Free cancellation until (hours before)"><input name="cancel_hours" type="number" min={0} max={168} className="bk-input" defaultValue={o.cancel_hours} /></Field>
@@ -48,7 +49,7 @@ export default async function Settings({ searchParams }: { searchParams: Search 
                   <Submit>{o.gateway_active ? "Replace keys" : "Connect HitPay"}</Submit>
                 </form>
                 {o.gateway_active ? <form action={saveGatewayAction} className="mt-3"><input type="hidden" name="off" value="1" /><Submit className="bk-btn-danger" confirm="Turn off online deposits? Customers will pay at the counter.">Turn off online deposits</Submit></form> : null}
-                <p className="bk-muted mt-3 text-xs">Find both in your HitPay dashboard under Payment Gateway, API Keys. They are stored encrypted and never shown again. BookItLah charges 2% of each online booking, capped at RM100 per outlet each month. HitPay's own charges are separate.</p>
+                <p className="bk-muted mt-3 text-xs">Find both in your HitPay dashboard under Payment Gateway, API Keys. They are stored encrypted and never shown again. {ctx.business.plan === "launch" ? "As a founding venue you pay 5% of each booking paid online, with no cap, and your booking page opens once HitPay is connected." : "BookItLah charges 2% of each online booking, capped at RM100 per outlet each month."} HitPay's own charges are separate.</p>
               </>
             ) : <p className="bk-muted text-sm">Only the owner can connect the payment gateway.</p>}
           </Card>

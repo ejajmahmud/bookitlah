@@ -19,6 +19,7 @@ export default function Terms() {
         <li>You are responsible for the accuracy of your listing, for serving the bookings you accept, and for your own tax and invoicing obligations.</li>
         <li>You must have a lawful basis to contact your customers and must honour opt-outs.</li>
       </ul></section>
+      <section><h2>Founding venue offer</h2><p>Venues that join the founding venue offer accept a separate one-year agreement on screen: no subscription for 12 months on Starter features, 5% of every booking paid online with no cap, bookings on the booking page paid in full online, and at least one paid online booking every 60 days to keep the place. Where that agreement differs from these terms, it applies during the free period.</p></section>
       <section><h2>Acceptable use</h2><p>Do not misuse the service, attempt to access another business's data, or use it for unlawful activity. We may suspend accounts that do.</p></section>
       <section><h2>Availability and liability</h2><p>We work to keep BookItLah available and accurate but provide it as is. To the extent the law allows, our liability to a venue is limited to the subscription fees paid in the three months before the claim.</p></section>
       <section><h2>Changes and law</h2><p>We may update these terms and will tell account holders by email before material changes take effect. These terms are governed by the laws of Malaysia.</p></section>

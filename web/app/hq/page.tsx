@@ -10,7 +10,9 @@ import { requireHq } from "@/lib/session";
 import { myNow, rm } from "@/lib/util";
 import Link from "next/link";
 import { logoutAction } from "../auth/actions";
-import { impersonateAction, setPublishedAction, updateBusinessAction } from "./actions";
+import { GROUPS, type Group, launchState, launchVenues } from "@/lib/launch";
+import { LAUNCH_INACTIVE_DAYS } from "@/lib/plans";
+import { impersonateAction, launchSettingAction, releasePlaceAction, setPublishedAction, updateBusinessAction } from "./actions";
 
 export const metadata = { title: "Zylax HQ", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -38,6 +40,7 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
     q<any>("SELECT * FROM leads ORDER BY created_at DESC LIMIT 10"),
     q<any>("SELECT a.*, b.name AS business FROM audit_log a LEFT JOIN businesses b ON b.id = a.business_id WHERE a.action LIKE 'hq.%' ORDER BY a.created_at DESC LIMIT 15"),
   ]);
+  const [launch, founders] = await Promise.all([launchState(), launchVenues()]);
   const paying = businesses.filter((b) => b.status === "active" || b.status === "past_due");
   const mrr = paying.reduce((s, b) => s + (b.billing_cycle === "yearly" ? Math.round(planPriceCents(b) / 12) : planPriceCents(b)), 0);
   const sel = p.b ? businesses.find((b) => b.id === p.b) : null;
@@ -69,6 +72,7 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
                 <form action={updateBusinessAction} className="grid gap-3 sm:grid-cols-2">
                   <input type="hidden" name="id" value={sel.id} /><input type="hidden" name="op" value="plan" />
                   <Field label="Package"><select name="plan" className="bk-input" defaultValue={sel.plan}>{Object.entries(PLANS).map(([id, pl]) => <option key={id} value={id}>{pl.name}</option>)}</select></Field>
+                  <Field label="Agreement signed by" hint="Only when giving a founding venue place."><input name="signer" className="bk-input" /></Field>
                   <Field label="Billing"><select name="cycle" className="bk-input" defaultValue={sel.billing_cycle}><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></Field>
                   <Field label="Extra outlets on quote" hint="Multi-branch includes 2."><input name="extra" type="number" min={0} className="bk-input" defaultValue={sel.extra_outlets} /></Field>
                   <Field label="Quoted price per period (RM)" hint="Empty uses the list price."><input name="custom" inputMode="decimal" className="bk-input" defaultValue={sel.custom_price_cents != null ? (sel.custom_price_cents / 100).toFixed(2) : ""} /></Field>
@@ -88,6 +92,37 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
             </div>
           </Card>
         ) : null}
+
+        <Card title="Founding venue offer" sub={`${launch.totalTaken} of 60 places taken · round ${launch.round} (${launch.perGroup} per group) · ${launch.open ? "open for sign-ups" : "closed"}`} className="mt-5"
+          actions={<div className="flex flex-wrap gap-2">
+            <form action={launchSettingAction}><input type="hidden" name="op" value={launch.open ? "close" : "open"} /><Submit className="bk-btn-ghost bk-btn-sm">{launch.open ? "Close sign-ups" : "Open sign-ups"}</Submit></form>
+            <form action={launchSettingAction}><input type="hidden" name="op" value={launch.round === 1 ? "round2" : "round1"} /><Submit className="bk-btn-ghost bk-btn-sm" confirm={launch.round === 1 ? "Open the other 40 places (15 per group)?" : "Go back to 5 places per group?"}>{launch.round === 1 ? "Open the other 40 places" : "Back to round one"}</Submit></form>
+          </div>}>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {(Object.keys(GROUPS) as Group[]).map((g) => <div key={g} className="rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800"><p className="font-semibold">{GROUPS[g]}</p><p className="bk-muted text-xs">{launch.places[g].taken} taken, {launch.places[g].left} open now, 15 in total</p></div>)}
+          </div>
+          {founders.length ? (
+            <TableWrap>
+              <table className="bk-table mt-4">
+                <thead><tr><th>Founding venue</th><th>Group</th><th>Online payment</th><th>Days since a paid online booking</th><th>Commission so far</th><th>Free until</th><th><span className="sr-only">Actions</span></th></tr></thead>
+                <tbody>
+                  {founders.map((f) => (
+                    <tr key={f.id}>
+                      <td className="font-semibold"><Link className="bk-link" href={`/hq?b=${f.id}`}>{f.name}</Link><div className="bk-muted text-xs font-normal">{f.owner_email}</div></td>
+                      <td>{GROUPS[f.launch_group as Group] ?? f.launch_group}</td>
+                      <td>{f.gateway ? <Badge tone="green">Connected</Badge> : <Badge tone="amber">Not connected</Badge>}</td>
+                      <td className={f.idle_days >= LAUNCH_INACTIVE_DAYS ? "font-bold text-red-600" : f.idle_days >= LAUNCH_INACTIVE_DAYS - 15 ? "font-bold text-amber-600" : ""}>{f.idle_days}</td>
+                      <td>{rm(f.commission_total)}</td>
+                      <td>{new Date(f.launch_ends_at).toLocaleDateString("en-MY", { dateStyle: "medium" })}</td>
+                      <td>{f.idle_days >= LAUNCH_INACTIVE_DAYS ? <form action={releasePlaceAction}><input type="hidden" name="id" value={f.id} /><Submit className="bk-btn-danger" confirm={`Release ${f.name}'s free place? They move to a 14-day Starter trial and are told by email.`}>Release place</Submit></form> : null}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </TableWrap>
+          ) : <p className="bk-muted mt-4 text-sm">No founding venues yet.</p>}
+          <p className="bk-muted mt-3 text-xs">Venues are warned by email at {LAUNCH_INACTIVE_DAYS - 15} days without a paid online booking. Releasing a place at {LAUNCH_INACTIVE_DAYS} days is your decision and is never automatic. Round one check: are at least 6 of the 20 taking paid online bookings every week before you open the rest?</p>
+        </Card>
 
         <Card className="mt-5">
           <TableWrap>

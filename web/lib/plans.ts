@@ -1,5 +1,5 @@
 // Packages and pricing, as published in "BookItLah Packages" by Zylax Technologies.
-export type PlanId = "starter" | "pro" | "multi";
+export type PlanId = "starter" | "pro" | "multi" | "launch";
 
 export type Feature =
   | "ai"
@@ -15,6 +15,11 @@ export const TRIAL_DAYS = 14;
 export const COMMISSION_PCT = 2;
 export const COMMISSION_CAP_CENTS = 100_00; // per outlet, per month
 export const GRACE_DAYS = 7;
+
+// Launch offer (founding venues): 12 months with no subscription, on Starter features.
+export const LAUNCH_MONTHS = 12;
+export const LAUNCH_COMMISSION_PCT = 5; // of every booking paid online, no cap
+export const LAUNCH_INACTIVE_DAYS = 60;
 
 export const PLANS: Record<
   PlanId,
@@ -46,6 +51,15 @@ export const PLANS: Record<
     features: ["ai", "whatsapp", "boss_whatsapp", "peak_pricing", "staff_commissions", "growth"],
     blurb:
       "One busy outlet that wants the AI Assistant, WhatsApp automation, peak pricing and staff commissions. Recommended for most venues.",
+  },
+  launch: {
+    name: "Founding venue",
+    monthlyCents: 0,
+    yearlyCents: null,
+    outlets: 1,
+    staffLimit: 5,
+    features: [],
+    blurb: "Free for 12 months on Starter features. You pay 5% only on bookings your customers pay for online.",
   },
   multi: {
     name: "Multi-branch",
@@ -101,8 +115,18 @@ export function staffLimit(b: BusinessLike) {
   return planOf(b).staffLimit;
 }
 
+export function isLaunch(b: { plan: string }) {
+  return b.plan === "launch";
+}
+
+/** Commission terms for a business: 5% with no cap on the launch offer, otherwise 2% capped per outlet per month. */
+export function commissionTerms(b: { plan: string }) {
+  return isLaunch(b) ? { pct: LAUNCH_COMMISSION_PCT, capCents: null as number | null } : { pct: COMMISSION_PCT, capCents: COMMISSION_CAP_CENTS as number | null };
+}
+
 /** Subscription price for one billing period, in sen. */
 export function planPriceCents(b: BusinessLike) {
+  if (b.plan === "launch") return 0;
   if (b.custom_price_cents != null) return b.custom_price_cents;
   const p = planOf(b);
   if (b.billing_cycle === "yearly" && p.yearlyCents != null) return p.yearlyCents;

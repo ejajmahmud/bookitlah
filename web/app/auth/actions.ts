@@ -65,7 +65,7 @@ export async function registerAction(fd: FormData) {
   const password = String(fd.get("password") ?? "");
   const business = str(fd, "as") === "business";
   const next = safeNext(str(fd, "next"), business ? "/onboarding" : "/my");
-  const here = `/auth/register?${business ? "as=business&" : ""}next=${encodeURIComponent(next)}`;
+  const here = `/auth/register?${business ? "as=business&" : ""}${next.includes("offer=launch") ? "offer=launch&" : ""}next=${encodeURIComponent(next)}`;
   if (!(await rateLimit(`register:${await clientIp()}`, 10, 3600))) back(here, { err: "Too many sign-ups from this connection. Try again later." });
   if (name.length < 2) back(here, { err: "Enter your name." });
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) back(here, { err: "Enter a valid email address." });

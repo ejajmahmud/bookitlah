@@ -4,6 +4,7 @@ import { runBilling } from "@/lib/billing";
 import { releaseExpiredHolds } from "@/lib/booking";
 import { deliverWebhooks } from "@/lib/events";
 import { askForReview, notifyOwner, sendCampaign, sendReminder } from "@/lib/messages";
+import { runLaunchLifecycle } from "@/lib/launch";
 import { hasFeature, isOperational } from "@/lib/plans";
 import { snapshot } from "@/lib/reports";
 import { addDays, instantOf, myNow } from "@/lib/util";
@@ -81,6 +82,7 @@ export async function runJobs() {
       ["holds", () => releaseExpiredHolds()],
       ["reminders", reminders],
       ["closeout", closeOutDay],
+      ["launch", async () => { if (await once(`launch:${myNow().date}`)) await runLaunchLifecycle(); }],
       ["billing", runBilling],
       ["webhooks", () => deliverWebhooks()],
       ["winback", winBack],

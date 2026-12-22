@@ -3,10 +3,12 @@ import { Badge, Card, Notice, PageHeader, Stat, StatusBadge, TableWrap } from "@
 import { q, q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { syncPayment } from "@/lib/payments";
-import { COMMISSION_CAP_CENTS, FEATURE_LABEL, type Feature, PLANS, planOf, planPriceCents, trialDaysLeft } from "@/lib/plans";
+import { COMMISSION_CAP_CENTS, commissionTerms, FEATURE_LABEL, type Feature, LAUNCH_INACTIVE_DAYS, PLANS, planOf, planPriceCents, trialDaysLeft } from "@/lib/plans";
+import { launchStatus } from "@/lib/launch";
+import Link from "next/link";
 import { portalCtx } from "@/lib/session";
 import { myNow, rm } from "@/lib/util";
-import { cancelSubscriptionAction, changePlanAction, payInvoiceAction } from "../biz-actions";
+import { cancelSubscriptionAction, changePlanAction, nextPlanAction, payInvoiceAction } from "../biz-actions";
 
 export const metadata = { title: "Billing" };
 
@@ -24,6 +26,11 @@ export default async function Billing({ searchParams }: { searchParams: Search }
     q<any>("SELECT o.name, COALESCE(SUM(c.fee_cents),0)::int AS fee, COALESCE(SUM(c.base_cents),0)::int AS base FROM outlets o LEFT JOIN commissions c ON c.outlet_id = o.id AND c.month = $2 WHERE o.business_id = $1 GROUP BY o.id, o.name ORDER BY o.name", [b.id, month]),
   ]);
   const due = invoices.find((i) => i.status === "due");
+  const launch = b.plan === "launch";
+  const terms = commissionTerms(b);
+  const ls = launch ? await launchStatus(b.id) : null;
+  const launchDaysLeft = ls?.days_left ?? 0;
+  const idleDays = ls?.idle_days ?? 0;
   const upgrade = p.upgrade && p.upgrade in FEATURE_LABEL ? FEATURE_LABEL[p.upgrade as Feature] : p.upgrade ? "That feature" : null;
   return (
     <>
@@ -31,25 +38,40 @@ export default async function Billing({ searchParams }: { searchParams: Search }
       <Notice ok={p.ok ?? (p.paid && b.status === "active" ? "Payment received. Thank you." : undefined)} err={p.err} />
       {upgrade ? <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">{upgrade} is part of a higher package. Choose one below to switch it on.</div> : null}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Package" value={planOf(b).name} hint={`${rm(planPriceCents(b))} ${b.billing_cycle === "yearly" ? "a year" : "a month"}`} />
-        <Stat label="Status" value={<StatusBadge status={b.status} />} hint={b.status === "trial" ? `${trialDaysLeft(b)} days left in your free trial` : b.current_period_end ? `Paid until ${new Date(b.current_period_end).toLocaleDateString("en-MY", { dateStyle: "medium", timeZone: "Asia/Kuala_Lumpur" })}` : undefined} />
-        <Stat label="Commission this month" value={rm(com.reduce((s, c) => s + c.fee, 0))} hint={`2% of online bookings, capped at ${rm(COMMISSION_CAP_CENTS)} per outlet`} />
+        <Stat label="Package" value={planOf(b).name} hint={launch ? "RM0 subscription, Starter features" : `${rm(planPriceCents(b))} ${b.billing_cycle === "yearly" ? "a year" : "a month"}`} />
+        <Stat label="Status" value={<StatusBadge status={b.status} />} hint={launch ? `${launchDaysLeft} days left in your free year` : b.status === "trial" ? `${trialDaysLeft(b)} days left in your free trial` : b.current_period_end ? `Paid until ${new Date(b.current_period_end).toLocaleDateString("en-MY", { dateStyle: "medium", timeZone: "Asia/Kuala_Lumpur" })}` : undefined} />
+        <Stat label="Commission this month" value={rm(com.reduce((s, c) => s + c.fee, 0))} hint={terms.capCents == null ? `${terms.pct}% of bookings paid online, no cap` : `2% of online bookings, capped at ${rm(COMMISSION_CAP_CENTS)} per outlet`} />
       </div>
+
+      {launch ? (
+        <Card title="Founding venue offer" sub={`Free until ${new Date(b.launch_ends_at).toLocaleDateString("en-MY", { dateStyle: "long", timeZone: "Asia/Kuala_Lumpur" })}.`} className="mt-5" actions={<Link href="/portal/billing/agreement" className="bk-link text-sm">View your agreement</Link>}>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
+            <li>No subscription for 12 months. You pay 5% of every booking paid online, with no cap. Cash, walk-ins and counter sales carry nothing.</li>
+            <li>Commission is invoiced at the start of each month for the month before.</li>
+            <li>Keep at least one paid online booking every {LAUNCH_INACTIVE_DAYS} days to keep your place. {ls?.had_booking ? `Your last one was ${idleDays} day${idleDays === 1 ? "" : "s"} ago.` : `You have not had one yet, ${idleDays} day${idleDays === 1 ? "" : "s"} in.`}</li>
+            <li>Taking more than about RM5,000 a month online? Pro at RM149 with 2% capped at RM100 costs you less. You can move at any time, below.</li>
+          </ul>
+          <form action={nextPlanAction} className="mt-4 flex flex-wrap items-end gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+            <label className="text-sm"><span className="bk-label">When the free year ends, move me to</span><select name="next" defaultValue={b.next_plan === "pro" ? "pro" : "starter"} className="bk-input"><option value="starter">Starter, RM79 a month</option><option value="pro">Pro, RM149 a month</option></select></label>
+            <Submit className="bk-btn-ghost">Save choice</Submit>
+          </form>
+        </Card>
+      ) : null}
 
       {due ? (
         <Card title={`Invoice ${due.number} is due`} sub={`Due by ${due.due_date}. The account pauses 7 days after an invoice goes unpaid.`} className="mt-5 border-amber-300 dark:border-amber-800">
-          <dl className="grid max-w-md grid-cols-2 gap-y-1 text-sm"><dt>{PLANS[due.plan as keyof typeof PLANS]?.name ?? due.plan} package, {due.period_start} to {due.period_end}</dt><dd className="text-right">{rm(due.plan_cents)}</dd><dt>Commission on earlier online bookings</dt><dd className="text-right">{rm(due.commission_cents)}</dd><dt className="font-bold">Total</dt><dd className="text-right font-bold">{rm(due.total_cents)}</dd></dl>
+          <dl className="grid max-w-md grid-cols-2 gap-y-1 text-sm"><dt>{PLANS[due.plan as keyof typeof PLANS]?.name ?? due.plan} package{due.plan_cents ? `, ${due.period_start} to ${due.period_end}` : ""}</dt><dd className="text-right">{rm(due.plan_cents)}</dd><dt>Commission on earlier online bookings</dt><dd className="text-right">{rm(due.commission_cents)}</dd><dt className="font-bold">Total</dt><dd className="text-right font-bold">{rm(due.total_cents)}</dd></dl>
           <form action={payInvoiceAction} className="mt-4"><input type="hidden" name="id" value={due.id} /><Submit>Pay {rm(due.total_cents)} now</Submit></form>
         </Card>
-      ) : ["trial", "cancelled", "suspended"].includes(b.status) ? (
+      ) : !launch && ["trial", "cancelled", "suspended"].includes(b.status) ? (
         <Card title={b.status === "trial" ? "Subscribe now" : "Restart your subscription"} sub={b.status === "trial" ? "You can keep using the trial until it ends, or subscribe today." : "Pay for the next period to switch your account back on. Your data is all still here."} className="mt-5">
           <form action={payInvoiceAction}><input type="hidden" name="new" value="1" /><Submit>Create invoice and pay {rm(planPriceCents(b))}</Submit></form>
         </Card>
       ) : null}
 
-      <Card title="Change package" className="mt-5">
+      <Card title={launch ? "Move to a paid package early" : "Change package"} sub={launch ? "Your commission drops from 5% to 2%, capped at RM100 per outlet, and billing starts today. This cannot be reversed." : undefined} className="mt-5">
         <form action={changePlanAction} className="grid gap-3 lg:grid-cols-3">
-          {(["starter", "pro", "multi"] as const).map((id) => (
+          {((launch ? ["starter", "pro"] : ["starter", "pro", "multi"]) as ("starter" | "pro" | "multi")[]).map((id) => (
             <label key={id} className="cursor-pointer">
               <input type="radio" name="plan" value={id} defaultChecked={b.plan === id} className="peer sr-only" />
               <span className="block h-full rounded-xl border border-zinc-300 p-4 text-sm peer-checked:border-blue-600 peer-checked:bg-blue-50 dark:border-zinc-700 dark:peer-checked:bg-blue-950">
@@ -62,10 +84,11 @@ export default async function Billing({ searchParams }: { searchParams: Search }
           <div className="flex flex-wrap items-center gap-4 lg:col-span-3">
             <label className="flex items-center gap-2 text-sm"><input type="radio" name="cycle" value="monthly" defaultChecked={b.billing_cycle !== "yearly"} /> Pay monthly</label>
             <label className="flex items-center gap-2 text-sm"><input type="radio" name="cycle" value="yearly" defaultChecked={b.billing_cycle === "yearly"} /> Pay yearly, 2 months free on Starter and Pro</label>
-            <Submit>Save package</Submit>
+            {launch ? <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="confirm_leave" /> I am leaving the founding venue offer</label> : null}
+            <Submit confirm={launch ? "Leave the founding venue offer and start paying today?" : undefined}>{launch ? "Move to this package" : "Save package"}</Submit>
           </div>
         </form>
-        <p className="bk-muted mt-3 text-xs">A change applies from your next invoice. For Multi-branch with more than 2 outlets, contact us for a quote on 012-510 9716.</p>
+        <p className="bk-muted mt-3 text-xs">{launch ? "Your first invoice is raised today and any commission already earned at 5% is added to it." : "A change applies from your next invoice. For Multi-branch with more than 2 outlets, contact us for a quote on 012-510 9716."}</p>
       </Card>
 
       <div className="mt-5 grid gap-5 xl:grid-cols-2">
@@ -77,8 +100,8 @@ export default async function Billing({ searchParams }: { searchParams: Search }
         </Card>
         <Card title="Invoices">
           {invoices.length ? <TableWrap><table className="bk-table"><thead><tr><th>Number</th><th>Period</th><th>Total</th><th>Status</th></tr></thead><tbody>
-            {invoices.map((i) => <tr key={i.id}><td className="font-semibold">{i.number}</td><td>{i.period_start} to {i.period_end}</td><td>{rm(i.total_cents)}</td><td><StatusBadge status={i.status} /></td></tr>)}
-          </tbody></table></TableWrap> : <p className="bk-muted text-sm">No invoices yet. Your first one is raised when the trial ends.</p>}
+            {invoices.map((i) => <tr key={i.id}><td className="font-semibold">{i.number}{i.plan_cents === 0 ? <div className="bk-muted text-xs font-normal">Commission only</div> : null}</td><td>{i.period_start} to {i.period_end}</td><td>{rm(i.total_cents)}</td><td><StatusBadge status={i.status} /></td></tr>)}
+          </tbody></table></TableWrap> : <p className="bk-muted text-sm">{launch ? "No invoices yet. Commission is invoiced at the start of each month for the month before." : "No invoices yet. Your first one is raised when the trial ends."}</p>}
         </Card>
       </div>
       {["active", "trial", "past_due"].includes(b.status) ? (

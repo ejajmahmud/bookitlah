@@ -44,7 +44,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
   const me = user ? await q1<any>("SELECT name, phone, email FROM users WHERE id = $1", [user.id]) : null;
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
   const href = (over: Record<string, string>) => `/v/${slug}?${new URLSearchParams({ service: service?.id ?? "", date, ...over })}#book`;
-  const exampleDeposit = service ? depositFor(outlet, slots[0]?.cents ?? service.price_cents) : 0;
+  const exampleDeposit = service ? depositFor(outlet, slots[0]?.cents ?? service.price_cents, business) : 0;
   const growth = hasFeature(business, "growth");
 
   return (
@@ -144,13 +144,13 @@ export default async function VenuePage({ params, searchParams }: Props) {
                     </div>
                     <div className="mt-6 rounded-xl bg-zinc-50 p-4 text-sm text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
                       {exampleDeposit > 0 ? (
-                        <p><strong>{outlet.deposit_type === "fixed" ? rm(outlet.deposit_value * 100) : `${outlet.deposit_value}%`}</strong> {t("deposit_note")}</p>
+                        business.plan === "launch" ? <p>Pay the full amount now by DuitNow QR or FPX to confirm your slot.</p> : <p><strong>{outlet.deposit_type === "fixed" ? rm(outlet.deposit_value * 100) : `${outlet.deposit_value}%`}</strong> {t("deposit_note")}</p>
                       ) : (
                         <p>{t("pay_counter")}</p>
                       )}
                       <p className="bk-muted mt-1 text-xs">Free cancellation up to {outlet.cancel_hours} hours before your slot.</p>
                     </div>
-                    <Submit className="bk-btn mt-4 w-full !py-3 sm:w-auto sm:!px-8">{exampleDeposit > 0 ? t("confirm_pay") : t("confirm")}</Submit>
+                    <Submit className="bk-btn mt-4 w-full !py-3 sm:w-auto sm:!px-8">{business.plan === "launch" ? "Confirm and pay" : exampleDeposit > 0 ? t("confirm_pay") : t("confirm")}</Submit>
                   </>
                 ) : null}
               </form>

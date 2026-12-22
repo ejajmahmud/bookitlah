@@ -39,8 +39,10 @@ export function priceAt(service: any, rules: any[], date: string, startMin: numb
   return { cents: Math.max(0, roundTo10(base * (1 + rule.adjust_pct / 100))), rule };
 }
 
-export function depositFor(outlet: any, priceCents: number) {
+/** What the customer pays online when booking. Launch offer venues take the full price online. */
+export function depositFor(outlet: any, priceCents: number, business?: { plan: string }) {
   if (!outlet.gateway_active) return 0;
+  if (business?.plan === "launch") return priceCents;
   const v = outlet.deposit_value as number;
   const d = outlet.deposit_type === "fixed" ? v * 100 : Math.round((priceCents * v) / 100);
   return Math.min(priceCents, Math.max(0, d));
@@ -199,7 +201,8 @@ export async function createBooking(input: NewBooking) {
       price += addons.reduce((s, a) => s + a.price_cents, 0);
       if (input.priceCentsOverride != null && input.source === "counter") price = Math.max(0, input.priceCentsOverride);
 
-      const deposit = input.source === "counter" ? 0 : depositFor(outlet, price);
+      if (business.plan === "launch" && input.source !== "counter" && !outlet.gateway_active) throw new BookingError("INVALID");
+      const deposit = input.source === "counter" ? 0 : depositFor(outlet, price, business);
       const needsPayment = deposit > 0;
       const customer = await upsertCustomer(db, business.id, input.customer);
 

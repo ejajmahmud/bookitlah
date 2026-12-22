@@ -31,6 +31,11 @@ export default async function Overview({ searchParams }: { searchParams: Search 
         <Link href="/portal/pos" className="bk-btn-ghost">Open POS</Link>
       </PageHeader>
       <Notice ok={p.ok} err={p.err ?? (p.denied ? "Your role does not have access to that page." : undefined)} />
+      {ctx.business.plan === "launch" && !ctx.outlet.gateway_active ? (
+        <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          Your booking page is not open yet. Founding venues take payment online, so <Link href="/portal/settings" className="font-bold underline">connect your HitPay account</Link> to start taking bookings.
+        </div>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Stat label="Bookings today" value={sum.bookings} hint={`${sum.arrived} arrived, ${sum.pending} awaiting payment`} />
         <Stat label="Received today" value={rm(sum.revenue)} hint={`${rm(sum.online)} online, ${rm(sum.counter)} counter`} />
@@ -61,6 +66,7 @@ export default async function Overview({ searchParams }: { searchParams: Search 
           <Card title="Your booking link" sub="Share it on Instagram, Google and WhatsApp.">
             <p className="break-all rounded-lg bg-zinc-100 px-3 py-2 text-sm font-semibold text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200">{link}</p>
             <div className="mt-3 flex gap-2"><CopyButton text={link} label="Copy link" /><a className="bk-btn-ghost bk-btn-sm" href={link} target="_blank" rel="noopener noreferrer">Open</a></div>
+            {ctx.business.plan === "launch" && !ctx.outlet.gateway_active ? <p className="mt-3 text-xs font-semibold text-amber-700 dark:text-amber-400">The link works once HitPay is connected.</p> : null}
             {!ctx.outlet.published ? <p className="mt-3 text-xs font-semibold text-amber-700 dark:text-amber-400">This outlet is hidden. Publish it in Settings.</p> : null}
           </Card>
           <Card title="Low stock">

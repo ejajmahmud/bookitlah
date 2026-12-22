@@ -3,6 +3,8 @@
 import { changePlan, raiseInvoice } from "@/lib/billing";
 import { q, q1 } from "@/lib/db";
 import { back, int, str } from "@/lib/form";
+import { enrolLaunch, leaveLaunch, setSetting } from "@/lib/launch";
+import { sendEmail } from "@/lib/notify";
 import type { PlanId } from "@/lib/plans";
 import { audit, requireHq } from "@/lib/session";
 import { toCents } from "@/lib/util";
@@ -27,6 +29,21 @@ export async function updateBusinessAction(fd: FormData) {
   const op = str(fd, "op");
   if (op === "plan") {
     const plan = str(fd, "plan") as PlanId;
+    if (plan === "launch") {
+      if (b.plan === "launch") back(here, { err: "This business is already a founding venue." });
+      const signer = str(fd, "signer", 80);
+      if (signer.length < 3) back(here, { err: "Enter the name of the person who signed the agreement for the venue." });
+      const outlet = await q1<any>("SELECT category FROM outlets WHERE business_id = $1 ORDER BY created_at LIMIT 1", [id]);
+      await enrolLaunch({ businessId: id, category: outlet?.category ?? "other", signerName: signer, signerEmail: "", userId: null, ip: "recorded by Zylax HQ", override: true });
+      await audit({ user }, "hq.launch_enrolled", `Founding venue place given by HQ; agreement signed by ${signer}`, id);
+      back(here, { ok: `${b.name} is now a founding venue for 12 months.` });
+    }
+    if (b.plan === "launch") {
+      if (plan !== "starter" && plan !== "pro") back(here, { err: "Move a founding venue to Starter or Pro first." });
+      await leaveLaunch(id, plan, "trial");
+      await audit({ user }, "hq.launch_removed", `moved to ${plan} with a 14 day trial`, id);
+      back(here, { ok: `${b.name} left the founding venue offer and is on a 14-day ${plan} trial.` });
+    }
     if (!["starter", "pro", "multi"].includes(plan)) back(here, { err: "Choose a package." });
     await changePlan(id, plan, str(fd, "cycle") === "yearly" ? "yearly" : "monthly");
     const custom = str(fd, "custom", 12);
@@ -66,4 +83,27 @@ export async function setPublishedAction(fd: FormData) {
   const o = await q1<any>("UPDATE outlets SET published = $2 WHERE id = $1 RETURNING name, business_id", [str(fd, "id", 60), str(fd, "to") === "1"]);
   if (o) await audit({ user }, "hq.outlet_published", `${o.name}: ${str(fd, "to") === "1" ? "published" : "hidden"}`, o.business_id);
   back(`/hq?b=${o?.business_id ?? ""}`, { ok: "Outlet updated." });
+}
+
+export async function launchSettingAction(fd: FormData) {
+  const user = await requireHq();
+  const op = str(fd, "op");
+  if (op === "open" || op === "close") await setSetting("launch_open", op === "open" ? "1" : "0");
+  if (op === "round1" || op === "round2") await setSetting("launch_round", op === "round2" ? "2" : "1");
+  await audit({ user }, "hq.launch_setting", op);
+  back("/hq", { ok: "Founding venue offer updated." });
+}
+
+/** Give a quiet venue's free place to someone else: it moves to a 14 day Starter trial on standard terms. */
+export async function releasePlaceAction(fd: FormData) {
+  const user = await requireHq();
+  const b = await q1<any>("SELECT b.*, u.email AS owner_email FROM businesses b JOIN users u ON u.id = b.owner_user_id WHERE b.id = $1 AND b.plan = 'launch'", [str(fd, "id", 60)]);
+  if (!b) back("/hq", { err: "That business is not a founding venue." });
+  await leaveLaunch(b.id, "starter", "trial");
+  await audit({ user }, "hq.launch_released", "No paid online booking in 60 days; place released", b.id);
+  await sendEmail({ businessId: b.id, kind: "launch_released" }, b.owner_email, "Your founding venue place has been released", {
+    title: "Your founding venue place has been released",
+    bodyHtml: "<p>Your booking page had no paid online booking for 60 days, so under the Founding Venue Agreement your free place has gone to another venue.</p><p>Your account and data are unchanged. You are now on a 14-day Starter trial, after which Starter is RM79 a month with 2% commission capped at RM100 per outlet. Reply to this email if you would like to talk it through.</p>",
+  }).catch(() => {});
+  back("/hq", { ok: `${b.name}: place released, now on a 14-day Starter trial.` });
 }

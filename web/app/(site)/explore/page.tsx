@@ -7,7 +7,7 @@ import { VenueCard } from "../venue-card";
 export const metadata = { title: "Explore venues" };
 export const dynamic = "force-dynamic";
 
-const CATS = ["sports", "barber", "gaming", "salon"] as const;
+const CATS = ["sports", "barber", "gaming", "salon", "other"] as const;
 
 export default async function Explore({ searchParams }: { searchParams: Search }) {
   const p = await sp(searchParams);

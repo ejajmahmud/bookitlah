@@ -1,7 +1,7 @@
 import { q, q1 } from "@/lib/db";
 
 /** Only published outlets of businesses that are on trial or paid up are shown and bookable. */
-export const LIVE = "o.published AND (b.status IN ('active','past_due') OR (b.status = 'trial' AND b.trial_ends_at > now()))";
+export const LIVE = "o.published AND (b.status IN ('active','past_due') OR (b.status = 'trial' AND b.trial_ends_at > now())) AND (b.plan <> 'launch' OR o.gateway_active)";
 
 const CARD = `o.id, o.slug, o.name, o.category, o.area, o.address, o.cover_image, o.description, o.gateway_active,
   (SELECT MIN(price_cents) FROM services s WHERE s.outlet_id = o.id AND s.active) AS from_cents,
@@ -11,7 +11,7 @@ const CARD = `o.id, o.slug, o.name, o.category, o.area, o.address, o.cover_image
 export async function listVenues(f: { q?: string; category?: string; area?: string; sort?: string; limit?: number }) {
   const where = [LIVE];
   const params: unknown[] = [];
-  if (f.category && ["sports", "barber", "gaming", "salon"].includes(f.category)) {
+  if (f.category && ["sports", "barber", "gaming", "salon", "other"].includes(f.category)) {
     params.push(f.category);
     where.push(`o.category = $${params.length}`);
   }

@@ -434,4 +434,29 @@ INSERT INTO users (email, name, is_hq, email_verified_at) VALUES
 ON CONFLICT (email) DO UPDATE SET is_hq = true
 `,
   },
+  {
+    id: "003_launch_offer",
+    sql: `
+ALTER TABLE businesses ADD COLUMN launch_ends_at TIMESTAMPTZ;
+ALTER TABLE businesses ADD COLUMN launch_group TEXT;
+ALTER TABLE businesses ADD COLUMN next_plan TEXT NOT NULL DEFAULT 'starter';
+ALTER TABLE businesses ADD COLUMN launch_notice INT NOT NULL DEFAULT 0;
+ALTER TABLE businesses ADD COLUMN launch_warned_at TIMESTAMPTZ;
+CREATE TABLE agreements (
+  id ${ID},
+  business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  user_id TEXT,
+  signer_name TEXT NOT NULL,
+  signer_email TEXT NOT NULL DEFAULT '',
+  version TEXT NOT NULL,
+  body TEXT NOT NULL,
+  ip TEXT NOT NULL DEFAULT '',
+  signed_at ${TS}
+);
+CREATE TABLE settings (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+)
+`,
+  },
 ];

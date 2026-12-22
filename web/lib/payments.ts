@@ -2,7 +2,7 @@ import { q, q1, tx, type Queryable } from "@/lib/db";
 import { confirmBooking, nextNumber } from "@/lib/booking";
 import { emit } from "@/lib/events";
 import { sendEmail } from "@/lib/notify";
-import { COMMISSION_CAP_CENTS, COMMISSION_PCT } from "@/lib/plans";
+import { commissionTerms } from "@/lib/plans";
 import { appUrl, escapeHtml, fmtDate, fmtTime, hmacHex, myNow, rm, safeEqual, unseal } from "@/lib/util";
 
 const HITPAY_URL = (process.env.HITPAY_API_URL ?? "https://api.hit-pay.com/v1").replace(/\/$/, "");
@@ -102,11 +102,14 @@ export async function startBookingPayment(booking: any, outlet: any, customer: {
   return String(data.url);
 }
 
-/** 2% of each online booking payment, capped per outlet per month. */
+/** Commission on an online booking payment: 5% uncapped on the launch offer, otherwise 2% capped per outlet per month. */
 async function recordCommission(db: Queryable, pay: any) {
   const month = (pay.date as string).slice(0, 7);
+  const biz = (await db.query<{ plan: string }>("SELECT plan FROM businesses WHERE id = $1", [pay.business_id]))[0];
+  const terms = commissionTerms(biz ?? { plan: "starter" });
   const used = (await db.query<{ s: number }>("SELECT COALESCE(SUM(fee_cents),0)::int AS s FROM commissions WHERE outlet_id = $1 AND month = $2", [pay.outlet_id, month]))[0].s;
-  const fee = Math.max(0, Math.min(Math.round((pay.amount_cents * COMMISSION_PCT) / 100), COMMISSION_CAP_CENTS - used));
+  const raw = Math.round((pay.amount_cents * terms.pct) / 100);
+  const fee = terms.capCents == null ? raw : Math.max(0, Math.min(raw, terms.capCents - used));
   await db.query(
     "INSERT INTO commissions (business_id, outlet_id, payment_id, month, base_cents, fee_cents) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (payment_id) DO NOTHING",
     [pay.business_id, pay.outlet_id, pay.id, month, pay.amount_cents, fee]

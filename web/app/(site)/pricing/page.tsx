@@ -42,6 +42,11 @@ export default function Pricing() {
         <p className="bk-muted mt-4 text-base">Every package includes online booking, a counter POS and emailed invoices. You move up when you need more automation or more outlets.</p>
       </header>
 
+      <Link href="/launch" className="mt-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-blue-700 px-6 py-5 text-white hover:bg-blue-800">
+        <span><span className="block text-xs font-bold uppercase tracking-widest text-blue-200">Founding venue offer</span><span className="mt-1 block text-lg font-bold">Free for 12 months. Pay 5% only on bookings paid online.</span></span>
+        <span className="rounded-lg bg-white px-4 py-2 text-sm font-bold text-blue-700">See the offer</span>
+      </Link>
+
       <div className="mt-10 grid gap-5 lg:grid-cols-3">
         {CARDS.map((c) => {
           const pro = c.id === "pro";
