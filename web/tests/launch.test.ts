@@ -4,7 +4,7 @@ import { createUser } from "../lib/accounts";
 import { runBilling } from "../lib/billing";
 import { BookingError, createBooking } from "../lib/booking";
 import { q, q1 } from "../lib/db";
-import { enrolLaunch, LaunchFull, launchState, leaveLaunch, runLaunchLifecycle, setSetting } from "../lib/launch";
+import { enrolLaunch, exitFeeCents, exitLaunchEarly, LaunchFull, launchState, leaveLaunch, monthsLeft, runLaunchLifecycle, setSetting, waiveExitFee } from "../lib/launch";
 import { type Category, createBusiness } from "../lib/onboarding";
 import { settlePayment } from "../lib/payments";
 import { commissionTerms, hasFeature, planPriceCents, staffLimit } from "../lib/plans";
@@ -36,21 +36,26 @@ async function payOnline(v: Awaited<ReturnType<typeof venue>>, outlet: any, star
   return { booking, pay };
 }
 
-test("launch terms: RM0 subscription, Starter features, 5% with no cap, signed agreement on record", async () => {
+test("launch terms: RM0 subscription, Pro features, 5% with no cap, signed agreement on record", async () => {
   const v = await venue("sports");
   assert.equal(v.business.plan, "launch");
   assert.equal(v.business.status, "active");
   assert.equal(planPriceCents(v.business), 0);
   assert.deepEqual(commissionTerms(v.business), { pct: 5, capCents: null });
   assert.deepEqual(commissionTerms({ plan: "pro" }), { pct: 2, capCents: 10000 });
-  assert.equal(staffLimit(v.business), 5);
-  for (const f of ["ai", "whatsapp", "peak_pricing", "staff_commissions", "growth", "api"] as const) assert.equal(hasFeature(v.business, f), false);
+  assert.equal(staffLimit(v.business), null, "unlimited staff, as on Pro");
+  for (const f of ["ai", "whatsapp", "boss_whatsapp", "peak_pricing", "staff_commissions", "growth"] as const) assert.equal(hasFeature(v.business, f), true);
+  for (const f of ["multi_outlet", "api"] as const) assert.equal(hasFeature(v.business, f), false);
+  assert.equal(v.business.next_plan, "pro", "continues on Pro unless the venue chooses otherwise");
   const months = (new Date(v.business.launch_ends_at).getTime() - Date.now()) / (30.44 * 86_400_000);
   assert.ok(months > 11.8 && months < 12.2, "free for 12 months");
   const a = await q1<any>("SELECT * FROM agreements WHERE business_id = $1", [v.business.id]);
   assert.equal(a.signer_name, "Owner Name");
   assert.equal(a.ip, "1.2.3.4");
-  assert.match(a.body, /5% of every booking paid online, with no cap/);
+  assert.match(a.body, /5% of every successful booking paid online, with no cap/);
+  assert.match(a.body, /fixed one-year agreement/);
+  assert.match(a.body, /early exit fee equal to the Pro subscription of RM149 for each month/);
+  assert.match(a.body, /waives this fee where you leave because the BookItLah system was at fault/);
   assert.match(a.body, /Accepted electronically by Owner Name/);
 });
 
@@ -161,4 +166,51 @@ test("quiet venues are warned at 45 days, never removed automatically, and can m
   assert.equal(b.plan, "starter");
   assert.equal((await q1<any>("SELECT plan_cents FROM sub_invoices WHERE business_id = $1 AND status = 'due'", [v.business.id])).plan_cents, 7900);
   assert.equal((await launchState()).places.salon.taken, taken - 1, "the place is free for another venue");
+});
+
+test("early exit: RM149 for each month left plus unbilled commission, place freed, paying it does not reopen the account", async () => {
+  const end = new Date("2027-12-22T00:00:00Z");
+  assert.equal(monthsLeft(end, new Date("2026-12-22T00:00:00Z")), 12);
+  assert.equal(exitFeeCents(end, new Date("2026-12-22T00:00:00Z")), 12 * 14900);
+  assert.equal(monthsLeft(end, new Date("2027-06-30T00:00:00Z")), 6, "a part month counts as a month");
+  assert.equal(exitFeeCents(end, new Date("2027-12-01T00:00:00Z")), 14900);
+  assert.equal(exitFeeCents(end, new Date("2028-01-01T00:00:00Z")), 0);
+
+  const v = await venue("gaming");
+  await q("UPDATE businesses SET launch_ends_at = now() + interval '100 days' WHERE id = $1", [v.business.id]);
+  const pay = (await q<any>("INSERT INTO payments (business_id, outlet_id, amount_cents, online, status, date, purpose, paid_at) VALUES ($1,$2,10000,true,'paid',$3,'booking',now()) RETURNING id", [v.business.id, v.outlet.id, myNow().date]))[0];
+  await q("INSERT INTO commissions (business_id, outlet_id, payment_id, month, base_cents, fee_cents) VALUES ($1,$2,$3,$4,10000,500)", [v.business.id, v.outlet.id, pay.id, myNow().month]);
+  const taken = (await launchState()).places.gaming.taken;
+  const out = (await exitLaunchEarly(v.business.id))!;
+  assert.equal(out.months, 4, "100 days is 4 months, counting the part month");
+  assert.equal(out.invoice.plan, "exit");
+  assert.equal(out.invoice.plan_cents, 4 * 14900);
+  assert.equal(out.invoice.commission_cents, 500);
+  assert.equal(out.invoice.total_cents, 4 * 14900 + 500);
+  let b = await q1<any>("SELECT * FROM businesses WHERE id = $1", [v.business.id]);
+  assert.equal(b.status, "cancelled");
+  assert.equal((await launchState()).places.gaming.taken, taken - 1);
+  assert.equal(await exitLaunchEarly(v.business.id), null, "cannot be charged twice");
+  const sp = (await q<any>("INSERT INTO payments (business_id, sub_invoice_id, purpose, amount_cents, online, date) VALUES ($1,$2,'subscription',$3,true,$4) RETURNING id", [v.business.id, out.invoice.id, out.invoice.total_cents, myNow().date]))[0];
+  await settlePayment(sp.id);
+  b = await q1<any>("SELECT * FROM businesses WHERE id = $1", [v.business.id]);
+  assert.equal(b.status, "cancelled", "paying the exit invoice does not switch the account back on");
+  assert.equal((await q1<any>("SELECT status FROM sub_invoices WHERE id = $1", [out.invoice.id])).status, "paid");
+});
+
+test("HQ can waive the exit fee: commission stays payable, and an invoice with nothing left is voided", async () => {
+  const withCommission = await venue("sports");
+  const pay = (await q<any>("INSERT INTO payments (business_id, outlet_id, amount_cents, online, status, date, purpose, paid_at) VALUES ($1,$2,4000,true,'paid',$3,'booking',now()) RETURNING id", [withCommission.business.id, withCommission.outlet.id, myNow().date]))[0];
+  await q("INSERT INTO commissions (business_id, outlet_id, payment_id, month, base_cents, fee_cents) VALUES ($1,$2,$3,$4,4000,200)", [withCommission.business.id, withCommission.outlet.id, pay.id, myNow().month]);
+  const a = (await exitLaunchEarly(withCommission.business.id))!;
+  assert.equal(a.invoice.plan_cents, 12 * 14900);
+  const waived = await waiveExitFee(a.invoice.id);
+  assert.equal(waived.plan_cents, 0);
+  assert.equal(waived.total_cents, 200);
+  assert.equal((await q1<any>("SELECT status FROM sub_invoices WHERE id = $1", [a.invoice.id])).status, "due");
+  const clean = await venue("salon");
+  const c = (await exitLaunchEarly(clean.business.id))!;
+  await waiveExitFee(c.invoice.id);
+  assert.equal((await q1<any>("SELECT status FROM sub_invoices WHERE id = $1", [c.invoice.id])).status, "void");
+  assert.equal(await waiveExitFee(c.invoice.id), null);
 });

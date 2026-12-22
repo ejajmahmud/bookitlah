@@ -169,7 +169,7 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
 
     if (pay.purpose === "subscription") {
       const inv = (await db.query<any>("UPDATE sub_invoices SET status = 'paid', paid_at = now() WHERE id = $1 RETURNING *", [pay.sub_invoice_id]))[0];
-      if (inv) {
+      if (inv && inv.plan !== "exit") {
         await db.query(
           "UPDATE businesses SET status = 'active', current_period_end = GREATEST(COALESCE(current_period_end, now()), $2::timestamptz) WHERE id = $1",
           [inv.business_id, new Date(`${inv.period_end}T16:00:00Z`)]

@@ -1,7 +1,8 @@
 import { q, q1, tx, type Queryable } from "@/lib/db";
 import { sendEmail } from "@/lib/notify";
-import { LAUNCH_COMMISSION_PCT, LAUNCH_INACTIVE_DAYS, LAUNCH_MONTHS, TRIAL_DAYS } from "@/lib/plans";
-import { appUrl, escapeHtml } from "@/lib/util";
+import { nextNumber } from "@/lib/booking";
+import { GRACE_DAYS, LAUNCH_COMMISSION_PCT, LAUNCH_INACTIVE_DAYS, LAUNCH_MONTHS, PLANS, TRIAL_DAYS } from "@/lib/plans";
+import { addDays, appUrl, escapeHtml, myNow } from "@/lib/util";
 
 // 60 founding places: 15 in each of 4 groups. Round one opens 5 per group; HQ opens the rest.
 export const GROUPS = {
@@ -13,7 +14,7 @@ export const GROUPS = {
 export type Group = keyof typeof GROUPS;
 export const ROUND_ONE_PER_GROUP = 5;
 export const FULL_PER_GROUP = 15;
-export const AGREEMENT_VERSION = "2026-12-22";
+export const AGREEMENT_VERSION = "2026-12-22.2";
 
 export function groupOf(category: string): Group {
   return category === "sports" || category === "salon" || category === "gaming" ? category : "others";
@@ -44,16 +45,29 @@ export async function launchState(db: Queryable = { query: q }) {
 }
 
 export const AGREEMENT_TERMS: [string, string][] = [
-  ["Free period", `${LAUNCH_MONTHS} months from the sign-up date. Starter features. RM0 subscription.`],
-  ["Commission", `${LAUNCH_COMMISSION_PCT}% of every booking paid online, with no cap. Payment gateway fees are separate and are between you and the gateway. Nothing is charged on cash, walk-in or counter sales.`],
+  ["Term", `${LAUNCH_MONTHS} months from the sign-up date. This is a fixed one-year agreement.`],
+  ["What you get", "The BookItLah Pro package for one outlet, with RM0 subscription for the whole term."],
+  ["Commission", `${LAUNCH_COMMISSION_PCT}% of every successful booking paid online, with no cap. Payment gateway fees are separate and are between you and the gateway. Nothing is charged on cash, walk-in or counter sales.`],
   ["Online payment", "Bookings made on your BookItLah booking page are paid in full online. Your booking page opens once your own HitPay account is connected."],
   ["Paying commission", "Commission is added up each month and invoiced at the start of the following month. An invoice unpaid 7 days after its due date pauses the account until it is settled."],
-  ["Staying active", `At least one paid online booking every ${LAUNCH_INACTIVE_DAYS} days. If there is none, Zylax may give the free place to another venue and move your account to a standard ${TRIAL_DAYS}-day trial.`],
-  ["Year two", "Starter at RM79 a month or Pro at RM149 a month, with 2% commission on online bookings capped at RM100 per outlet each month."],
-  ["Notice", "We remind you 60 days and 30 days before the free period ends. You choose Starter, Pro or to leave. If you make no choice, the account continues on Starter."],
-  ["Moving early", "You can switch to a paid package and the 2% rate at any time. The switch cannot be reversed."],
+  ["Leaving before the year ends", "If you end this agreement early, you pay an early exit fee equal to the Pro subscription of RM149 for each month, or part of a month, left in the term. Zylax waives this fee where you leave because the BookItLah system was at fault."],
+  ["Staying active", `At least one paid online booking every ${LAUNCH_INACTIVE_DAYS} days. If there is none, Zylax may give the free place to another venue and move your account to a standard ${TRIAL_DAYS}-day trial, with no early exit fee.`],
+  ["After the year", "Pro at RM149 a month or Starter at RM79 a month, with 2% commission on online bookings capped at RM100 per outlet each month. You may also leave at the end of the term at no cost."],
+  ["Notice", "We remind you 60 days and 30 days before the term ends. You choose Pro, Starter or to leave. If you make no choice, the account continues on Pro."],
+  ["Moving to a paid package early", "You can switch to a paid package and the 2% rate at any time, with no early exit fee. The switch cannot be reversed."],
   ["Your data", "Your customers, bookings and records remain yours. If you leave, you can export them first."],
 ];
+
+/** Months, or part months, left in the term. */
+export function monthsLeft(launchEndsAt: Date | string, at: Date = new Date()) {
+  const days = (new Date(launchEndsAt).getTime() - at.getTime()) / 86_400_000;
+  return Math.max(0, Math.min(LAUNCH_MONTHS, Math.ceil(days / 30.4375)));
+}
+
+/** Early exit fee: the Pro subscription for each month left in the term. */
+export function exitFeeCents(launchEndsAt: Date | string, at: Date = new Date()) {
+  return monthsLeft(launchEndsAt, at) * PLANS.pro.monthlyCents;
+}
 
 export function agreementText(businessName: string, signer: string, signedOn: string) {
   return [
@@ -155,7 +169,7 @@ export async function runLaunchLifecycle() {
   for (const b of venues) {
     const daysLeft = Math.ceil((new Date(b.launch_ends_at).getTime() - Date.now()) / 86_400_000);
     if (daysLeft <= 0) {
-      const next = b.next_plan === "pro" ? "pro" : "starter";
+      const next = b.next_plan === "starter" ? "starter" : "pro";
       await leaveLaunch(b.id, next, "now");
       await mail(b, "launch_ended", "Your free year with BookItLah has ended", `<p>Thank you for being a founding venue. Your account has moved to the ${next === "pro" ? "Pro package at RM149" : "Starter package at RM79"} a month, with 2% commission on online bookings capped at RM100 per outlet.</p><p>Your first invoice is ready in Billing. You can change package or cancel there.</p>`);
       continue;
@@ -163,7 +177,7 @@ export async function runLaunchLifecycle() {
     const stage = daysLeft <= 30 ? 2 : daysLeft <= 60 ? 1 : 0;
     if (stage > b.launch_notice) {
       await q("UPDATE businesses SET launch_notice = $2 WHERE id = $1", [b.id, stage]);
-      await mail(b, "launch_notice", `Your free year ends in ${daysLeft} days`, `<p>Your founding venue year with BookItLah ends on ${new Date(b.launch_ends_at).toLocaleDateString("en-MY", { dateStyle: "long", timeZone: "Asia/Kuala_Lumpur" })}.</p><p>From then you choose Starter at RM79 a month or Pro at RM149 a month, with commission dropping from 5% to 2%, capped at RM100 per outlet. If you make no choice, the account continues on Starter. You can also cancel.</p>`, "Choose your package");
+      await mail(b, "launch_notice", `Your free year ends in ${daysLeft} days`, `<p>Your founding venue year with BookItLah ends on ${new Date(b.launch_ends_at).toLocaleDateString("en-MY", { dateStyle: "long", timeZone: "Asia/Kuala_Lumpur" })}.</p><p>From then you choose Pro at RM149 a month or Starter at RM79 a month, with commission dropping from 5% to 2%, capped at RM100 per outlet. If you make no choice, the account continues on Pro. You can also leave at the end of the term at no cost.</p>`, "Choose your package");
     }
     const warnedRecently = b.launch_warned_at && Date.now() - new Date(b.launch_warned_at).getTime() < 30 * 86_400_000;
     if (b.idle_days >= LAUNCH_INACTIVE_DAYS - 15 && !warnedRecently) {
@@ -172,4 +186,37 @@ export async function runLaunchLifecycle() {
     }
   }
   return venues.length;
+}
+
+/**
+ * A founding venue ends the agreement early. The account closes, its place is freed, and an early exit
+ * invoice is raised for the months left plus any commission not yet billed. HQ can waive the fee.
+ */
+export async function exitLaunchEarly(businessId: string) {
+  const today = myNow().date;
+  return tx(async (db) => {
+    const b = (await db.query<any>("SELECT * FROM businesses WHERE id = $1 AND plan = 'launch' FOR UPDATE", [businessId]))[0];
+    if (!b) return null;
+    const fee = exitFeeCents(b.launch_ends_at);
+    await db.query("UPDATE sub_invoices SET status = 'void' WHERE business_id = $1 AND status = 'due'", [b.id]);
+    await db.query("UPDATE commissions SET sub_invoice_id = NULL WHERE business_id = $1 AND sub_invoice_id IN (SELECT id FROM sub_invoices WHERE business_id = $1 AND status = 'void')", [b.id]);
+    const seq = await nextNumber(db, "subinv");
+    const inv = (
+      await db.query<any>(
+        "INSERT INTO sub_invoices (number, business_id, period_start, period_end, plan, plan_cents, due_date) VALUES ($1,$2,$3,$3,'exit',$4,$5) RETURNING *",
+        [`BKL-${today.slice(0, 7).replace("-", "")}-${String(seq).padStart(5, "0")}`, b.id, today, fee, addDays(today, GRACE_DAYS)]
+      )
+    )[0];
+    const com = (await db.query<{ s: number }>("WITH u AS (UPDATE commissions SET sub_invoice_id = $2 WHERE business_id = $1 AND sub_invoice_id IS NULL RETURNING fee_cents) SELECT COALESCE(SUM(fee_cents),0)::int AS s FROM u", [b.id, inv.id]))[0].s;
+    const invoice = (await db.query<any>("UPDATE sub_invoices SET commission_cents = $2, total_cents = plan_cents + $2 WHERE id = $1 RETURNING *", [inv.id, com]))[0];
+    await db.query("UPDATE businesses SET plan = 'pro', status = 'cancelled', launch_group = NULL, current_period_end = NULL WHERE id = $1", [b.id]);
+    return { invoice, months: monthsLeft(b.launch_ends_at), fee };
+  });
+}
+
+/** HQ waives the early exit fee, for example where the system was at fault. Commission already earned stays payable. */
+export async function waiveExitFee(invoiceId: string) {
+  const inv = await q1<any>("UPDATE sub_invoices SET plan_cents = 0, total_cents = commission_cents WHERE id = $1 AND plan = 'exit' AND status = 'due' RETURNING *", [invoiceId]);
+  if (inv && inv.total_cents === 0) await q("UPDATE sub_invoices SET status = 'void' WHERE id = $1", [inv.id]);
+  return inv;
 }

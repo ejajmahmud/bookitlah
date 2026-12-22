@@ -4,7 +4,7 @@ import { q, q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { syncPayment } from "@/lib/payments";
 import { COMMISSION_CAP_CENTS, commissionTerms, FEATURE_LABEL, type Feature, LAUNCH_INACTIVE_DAYS, PLANS, planOf, planPriceCents, trialDaysLeft } from "@/lib/plans";
-import { launchStatus } from "@/lib/launch";
+import { exitFeeCents, launchStatus, monthsLeft } from "@/lib/launch";
 import Link from "next/link";
 import { portalCtx } from "@/lib/session";
 import { myNow, rm } from "@/lib/util";
@@ -38,7 +38,7 @@ export default async function Billing({ searchParams }: { searchParams: Search }
       <Notice ok={p.ok ?? (p.paid && b.status === "active" ? "Payment received. Thank you." : undefined)} err={p.err} />
       {upgrade ? <div className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">{upgrade} is part of a higher package. Choose one below to switch it on.</div> : null}
       <div className="grid gap-4 sm:grid-cols-3">
-        <Stat label="Package" value={planOf(b).name} hint={launch ? "RM0 subscription, Starter features" : `${rm(planPriceCents(b))} ${b.billing_cycle === "yearly" ? "a year" : "a month"}`} />
+        <Stat label="Package" value={planOf(b).name} hint={launch ? "RM0 subscription, Pro package" : `${rm(planPriceCents(b))} ${b.billing_cycle === "yearly" ? "a year" : "a month"}`} />
         <Stat label="Status" value={<StatusBadge status={b.status} />} hint={launch ? `${launchDaysLeft} days left in your free year` : b.status === "trial" ? `${trialDaysLeft(b)} days left in your free trial` : b.current_period_end ? `Paid until ${new Date(b.current_period_end).toLocaleDateString("en-MY", { dateStyle: "medium", timeZone: "Asia/Kuala_Lumpur" })}` : undefined} />
         <Stat label="Commission this month" value={rm(com.reduce((s, c) => s + c.fee, 0))} hint={terms.capCents == null ? `${terms.pct}% of bookings paid online, no cap` : `2% of online bookings, capped at ${rm(COMMISSION_CAP_CENTS)} per outlet`} />
       </div>
@@ -46,24 +46,26 @@ export default async function Billing({ searchParams }: { searchParams: Search }
       {launch ? (
         <Card title="Founding venue offer" sub={`Free until ${new Date(b.launch_ends_at).toLocaleDateString("en-MY", { dateStyle: "long", timeZone: "Asia/Kuala_Lumpur" })}.`} className="mt-5" actions={<Link href="/portal/billing/agreement" className="bk-link text-sm">View your agreement</Link>}>
           <ul className="list-disc space-y-1 pl-5 text-sm text-zinc-700 dark:text-zinc-300">
-            <li>No subscription for 12 months. You pay 5% of every booking paid online, with no cap. Cash, walk-ins and counter sales carry nothing.</li>
+            <li>The Pro package with no subscription for 12 months, under a one-year agreement. You pay 5% of every successful booking paid online, with no cap. Cash, walk-ins and counter sales carry nothing.</li>
             <li>Commission is invoiced at the start of each month for the month before.</li>
             <li>Keep at least one paid online booking every {LAUNCH_INACTIVE_DAYS} days to keep your place. {ls?.had_booking ? `Your last one was ${idleDays} day${idleDays === 1 ? "" : "s"} ago.` : `You have not had one yet, ${idleDays} day${idleDays === 1 ? "" : "s"} in.`}</li>
-            <li>Taking more than about RM5,000 a month online? Pro at RM149 with 2% capped at RM100 costs you less. You can move at any time, below.</li>
+            <li>Taking more than about RM5,000 a month online? Paying for Pro at RM149 with 2% capped at RM100 costs you less. You can move at any time, below, with no exit fee.</li>
+            <li>Ending the agreement before the year is up carries an early exit fee of RM149 for each month left: {rm(exitFeeCents(b.launch_ends_at))} today, for {monthsLeft(b.launch_ends_at)} months. It is waived if you leave because BookItLah was at fault.</li>
           </ul>
           <form action={nextPlanAction} className="mt-4 flex flex-wrap items-end gap-3 border-t border-zinc-200 pt-4 dark:border-zinc-800">
-            <label className="text-sm"><span className="bk-label">When the free year ends, move me to</span><select name="next" defaultValue={b.next_plan === "pro" ? "pro" : "starter"} className="bk-input"><option value="starter">Starter, RM79 a month</option><option value="pro">Pro, RM149 a month</option></select></label>
+            <label className="text-sm"><span className="bk-label">When the free year ends, move me to</span><select name="next" defaultValue={b.next_plan === "starter" ? "starter" : "pro"} className="bk-input"><option value="pro">Pro, RM149 a month</option><option value="starter">Starter, RM79 a month</option></select></label>
             <Submit className="bk-btn-ghost">Save choice</Submit>
           </form>
         </Card>
       ) : null}
 
       {due ? (
-        <Card title={`Invoice ${due.number} is due`} sub={`Due by ${due.due_date}. The account pauses 7 days after an invoice goes unpaid.`} className="mt-5 border-amber-300 dark:border-amber-800">
-          <dl className="grid max-w-md grid-cols-2 gap-y-1 text-sm"><dt>{PLANS[due.plan as keyof typeof PLANS]?.name ?? due.plan} package{due.plan_cents ? `, ${due.period_start} to ${due.period_end}` : ""}</dt><dd className="text-right">{rm(due.plan_cents)}</dd><dt>Commission on earlier online bookings</dt><dd className="text-right">{rm(due.commission_cents)}</dd><dt className="font-bold">Total</dt><dd className="text-right font-bold">{rm(due.total_cents)}</dd></dl>
+        <Card title={`Invoice ${due.number} is due`} sub={due.plan === "exit" ? `Due by ${due.due_date}. Leaving because of a fault in BookItLah? Contact us on 012-510 9716 and we will review the fee.` : `Due by ${due.due_date}. The account pauses 7 days after an invoice goes unpaid.`} className="mt-5 border-amber-300 dark:border-amber-800">
+          <dl className="grid max-w-md grid-cols-2 gap-y-1 text-sm"><dt>{due.plan === "exit" ? "Early exit fee, founding venue agreement" : `${PLANS[due.plan as keyof typeof PLANS]?.name ?? due.plan} package${due.plan_cents ? `, ${due.period_start} to ${due.period_end}` : ""}`}</dt><dd className="text-right">{rm(due.plan_cents)}</dd><dt>Commission on earlier online bookings</dt><dd className="text-right">{rm(due.commission_cents)}</dd><dt className="font-bold">Total</dt><dd className="text-right font-bold">{rm(due.total_cents)}</dd></dl>
           <form action={payInvoiceAction} className="mt-4"><input type="hidden" name="id" value={due.id} /><Submit>Pay {rm(due.total_cents)} now</Submit></form>
         </Card>
-      ) : !launch && ["trial", "cancelled", "suspended"].includes(b.status) ? (
+      ) : null}
+      {!launch && !(due && due.plan !== "exit") && ["trial", "cancelled", "suspended"].includes(b.status) ? (
         <Card title={b.status === "trial" ? "Subscribe now" : "Restart your subscription"} sub={b.status === "trial" ? "You can keep using the trial until it ends, or subscribe today." : "Pay for the next period to switch your account back on. Your data is all still here."} className="mt-5">
           <form action={payInvoiceAction}><input type="hidden" name="new" value="1" /><Submit>Create invoice and pay {rm(planPriceCents(b))}</Submit></form>
         </Card>
@@ -100,12 +102,12 @@ export default async function Billing({ searchParams }: { searchParams: Search }
         </Card>
         <Card title="Invoices">
           {invoices.length ? <TableWrap><table className="bk-table"><thead><tr><th>Number</th><th>Period</th><th>Total</th><th>Status</th></tr></thead><tbody>
-            {invoices.map((i) => <tr key={i.id}><td className="font-semibold">{i.number}{i.plan_cents === 0 ? <div className="bk-muted text-xs font-normal">Commission only</div> : null}</td><td>{i.period_start} to {i.period_end}</td><td>{rm(i.total_cents)}</td><td><StatusBadge status={i.status} /></td></tr>)}
+            {invoices.map((i) => <tr key={i.id}><td className="font-semibold">{i.number}{i.plan === "exit" ? <div className="bk-muted text-xs font-normal">Early exit fee</div> : i.plan_cents === 0 ? <div className="bk-muted text-xs font-normal">Commission only</div> : null}</td><td>{i.period_start} to {i.period_end}</td><td>{rm(i.total_cents)}</td><td><StatusBadge status={i.status} /></td></tr>)}
           </tbody></table></TableWrap> : <p className="bk-muted text-sm">{launch ? "No invoices yet. Commission is invoiced at the start of each month for the month before." : "No invoices yet. Your first one is raised when the trial ends."}</p>}
         </Card>
       </div>
       {["active", "trial", "past_due"].includes(b.status) ? (
-        <form action={cancelSubscriptionAction} className="mt-8"><Submit className="bk-btn-danger" confirm="Cancel your subscription? Online booking stops straight away. Your data is kept.">Cancel subscription</Submit></form>
+        <form action={cancelSubscriptionAction} className="mt-8"><Submit className="bk-btn-danger" confirm={launch ? `End your founding venue agreement early? Online booking stops straight away and an early exit fee of ${rm(exitFeeCents(b.launch_ends_at))} is invoiced (RM149 for each of the ${monthsLeft(b.launch_ends_at)} months left).` : "Cancel your subscription? Online booking stops straight away. Your data is kept."}>{launch ? "End agreement early" : "Cancel subscription"}</Submit></form>
       ) : null}
     </>
   );

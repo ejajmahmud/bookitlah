@@ -20,9 +20,10 @@ Live at https://www.bookitlah.my
 - WhatsApp bot, reminders and Boss on WhatsApp, AI Assistant, slot filler, win-back, packages and memberships
 - Multi-outlet analytics, API keys and signed webhooks
 - Zylax HQ: subscribers, packages, invoices, commission and audited portal access
-- Founding venue offer: 60 places (15 per venue type, opened in rounds from Zylax HQ), 12 months with no subscription
-  under an agreement accepted on screen, 5% of bookings paid online with no cap, full payment online, reminders at
-  60 and 30 days, then Starter or Pro
+- Founding venue offer for the first 60 venues (15 per venue type, opened in rounds from Zylax HQ): the Pro package
+  for 12 months with no subscription under a one-year agreement accepted on screen, 5% of bookings paid online with
+  no cap, full payment online, an early exit fee of RM149 for each month left (HQ can waive it), reminders at 60 and
+  30 days, then Pro or Starter
 - Packages as published: Starter RM79, Pro RM149, Multi-branch from RM299 a month, 14-day free trial,
   2% commission on online bookings capped at RM100 per outlet each month
 

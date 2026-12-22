@@ -16,7 +16,7 @@ export const COMMISSION_PCT = 2;
 export const COMMISSION_CAP_CENTS = 100_00; // per outlet, per month
 export const GRACE_DAYS = 7;
 
-// Launch offer (founding venues): 12 months with no subscription, on Starter features.
+// Launch offer (founding venues): the Pro package for 12 months with no subscription, under a one-year agreement.
 export const LAUNCH_MONTHS = 12;
 export const LAUNCH_COMMISSION_PCT = 5; // of every booking paid online, no cap
 export const LAUNCH_INACTIVE_DAYS = 60;
@@ -57,9 +57,9 @@ export const PLANS: Record<
     monthlyCents: 0,
     yearlyCents: null,
     outlets: 1,
-    staffLimit: 5,
-    features: [],
-    blurb: "Free for 12 months on Starter features. You pay 5% only on bookings your customers pay for online.",
+    staffLimit: null,
+    features: ["ai", "whatsapp", "boss_whatsapp", "peak_pricing", "staff_commissions", "growth"],
+    blurb: "The Pro package free for 12 months. You pay 5% only on bookings your customers pay for online.",
   },
   multi: {
     name: "Multi-branch",

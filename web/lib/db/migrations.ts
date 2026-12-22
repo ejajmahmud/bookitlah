@@ -459,4 +459,11 @@ CREATE TABLE settings (
 )
 `,
   },
+  {
+    id: "004_launch_pro",
+    sql: `
+ALTER TABLE businesses ALTER COLUMN next_plan SET DEFAULT 'pro';
+UPDATE businesses SET next_plan = 'pro' WHERE plan = 'launch'
+`,
+  },
 ];

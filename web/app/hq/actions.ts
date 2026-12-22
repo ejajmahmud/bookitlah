@@ -3,7 +3,7 @@
 import { changePlan, raiseInvoice } from "@/lib/billing";
 import { q, q1 } from "@/lib/db";
 import { back, int, str } from "@/lib/form";
-import { enrolLaunch, leaveLaunch, setSetting } from "@/lib/launch";
+import { enrolLaunch, leaveLaunch, setSetting, waiveExitFee } from "@/lib/launch";
 import { sendEmail } from "@/lib/notify";
 import type { PlanId } from "@/lib/plans";
 import { audit, requireHq } from "@/lib/session";
@@ -63,6 +63,14 @@ export async function updateBusinessAction(fd: FormData) {
     await audit({ user }, `hq.${op}`, "", id);
     back(here, { ok: op === "suspend" ? "Account suspended." : "Account activated for 30 days." });
   }
+  if (op === "waive_exit") {
+    const reason = str(fd, "reason", 200);
+    if (reason.length < 5) back(here, { err: "Say why the exit fee is waived, for the record." });
+    const inv = await waiveExitFee(str(fd, "invoice", 60));
+    if (!inv) back(here, { err: "No open early exit invoice with that id." });
+    await audit({ user }, "hq.exit_fee_waived", `${inv.number}: ${reason}`, id);
+    back(here, { ok: `Early exit fee waived on ${inv.number}.` });
+  }
   if (op === "invoice") {
     const inv = await raiseInvoice(b);
     await audit({ user }, "hq.invoice_raised", inv.number, id);
@@ -71,6 +79,10 @@ export async function updateBusinessAction(fd: FormData) {
   if (op === "mark_paid") {
     const inv = await q1<any>("UPDATE sub_invoices SET status = 'paid', paid_at = now() WHERE id = $1 AND business_id = $2 AND status = 'due' RETURNING *", [str(fd, "invoice", 60), id]);
     if (!inv) back(here, { err: "No open invoice with that id." });
+    if (inv.plan === "exit") {
+      await audit({ user }, "hq.invoice_marked_paid", `${inv.number} early exit fee (paid outside the gateway)`, id);
+      back(here, { ok: `${inv.number} marked as paid.` });
+    }
     await q("UPDATE businesses SET status = 'active', current_period_end = GREATEST(COALESCE(current_period_end, now()), $2::timestamptz) WHERE id = $1", [id, new Date(`${inv.period_end}T16:00:00Z`)]);
     await audit({ user }, "hq.invoice_marked_paid", `${inv.number} (paid outside the gateway)`, id);
     back(here, { ok: `${inv.number} marked as paid.` });

@@ -72,7 +72,8 @@ test("WhatsApp: a customer books by chat, lists and cancels; STOP opts out", asy
   assert.match((await handleInbound(phone, "hello"))!, /Send BOOK/);
   assert.match((await handleInbound(phone, `BOOK ${outlet.slug}`))!, /Reply with a number/);
   assert.match((await handleInbound(phone, "1"))!, /Which day/);
-  const times = (await handleInbound(phone, "tomorrow"))!;
+  const later = addDays(myNow().date, 3); // far enough ahead to stay outside the cancellation window at any time of day
+  const times = (await handleInbound(phone, `${later.slice(8)}/${later.slice(5, 7)}`))!;
   assert.match(times, /1\. /);
   const done = (await handleInbound(phone, "1"))!;
   assert.match(done, /Booked\./);

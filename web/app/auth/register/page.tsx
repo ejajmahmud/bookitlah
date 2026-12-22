@@ -16,7 +16,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Sea
   return (
     <AuthShell
       title={launch ? "Claim your founding place" : business ? "Start your 14-day free trial" : "Create your account"}
-      sub={launch ? "Free for 12 months. Your venue details and the agreement come next." : business ? "No setup fee, and you can cancel anytime. Your venue details come next." : "Book faster and keep your tickets and invoices in one place."}
+      sub={launch ? "The Pro package free for 12 months. Your venue details and the one-year agreement come next." : business ? "No setup fee, and you can cancel anytime. Your venue details come next." : "Book faster and keep your tickets and invoices in one place."}
       err={p.err}
       footer={
         <>

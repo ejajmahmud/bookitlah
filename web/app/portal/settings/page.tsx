@@ -49,7 +49,7 @@ export default async function Settings({ searchParams }: { searchParams: Search 
                   <Submit>{o.gateway_active ? "Replace keys" : "Connect HitPay"}</Submit>
                 </form>
                 {o.gateway_active ? <form action={saveGatewayAction} className="mt-3"><input type="hidden" name="off" value="1" /><Submit className="bk-btn-danger" confirm="Turn off online deposits? Customers will pay at the counter.">Turn off online deposits</Submit></form> : null}
-                <p className="bk-muted mt-3 text-xs">Find both in your HitPay dashboard under Payment Gateway, API Keys. They are stored encrypted and never shown again. {ctx.business.plan === "launch" ? "As a founding venue you pay 5% of each booking paid online, with no cap, and your booking page opens once HitPay is connected." : "BookItLah charges 2% of each online booking, capped at RM100 per outlet each month."} HitPay's own charges are separate.</p>
+                <p className="bk-muted mt-3 text-xs">Find both in your HitPay dashboard under Payment Gateway, API Keys. They are stored encrypted and never shown again. {ctx.business.plan === "launch" ? "As a founding venue you pay 5% of each successful booking paid online, with no cap, and your booking page opens once HitPay is connected." : "BookItLah charges 2% of each online booking, capped at RM100 per outlet each month."} HitPay's own charges are separate.</p>
               </>
             ) : <p className="bk-muted text-sm">Only the owner can connect the payment gateway.</p>}
           </Card>

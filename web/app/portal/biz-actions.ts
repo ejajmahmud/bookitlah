@@ -2,7 +2,7 @@
 
 import { askAssistant } from "@/lib/ai";
 import { changePlan, raiseInvoice, runBilling } from "@/lib/billing";
-import { leaveLaunch } from "@/lib/launch";
+import { exitLaunchEarly, leaveLaunch } from "@/lib/launch";
 import { q, q1, tx } from "@/lib/db";
 import { back, bool, int, str } from "@/lib/form";
 import { sendCampaign } from "@/lib/messages";
@@ -217,7 +217,7 @@ export async function changePlanAction(fd: FormData) {
 
 export async function nextPlanAction(fd: FormData) {
   const ctx = await portalCtx({ minRole: "owner", allowSuspended: true });
-  const plan = str(fd, "next") === "pro" ? "pro" : "starter";
+  const plan = str(fd, "next") === "starter" ? "starter" : "pro";
   await q("UPDATE businesses SET next_plan = $2 WHERE id = $1 AND plan = 'launch'", [ctx.business.id, plan]);
   await audit(ctx, "launch.next_plan", plan);
   back("/portal/billing", { ok: `Noted. When your free year ends you move to ${plan === "pro" ? "Pro" : "Starter"}.` });
@@ -239,6 +239,11 @@ export async function payInvoiceAction(fd: FormData) {
 
 export async function cancelSubscriptionAction() {
   const ctx = await portalCtx({ minRole: "owner", allowSuspended: true });
+  if (ctx.business.plan === "launch") {
+    const out = await exitLaunchEarly(ctx.business.id);
+    await audit(ctx, "launch.exit_early", out ? `${out.months} months left, exit fee ${out.fee} sen, invoice ${out.invoice.number}` : "");
+    back("/portal/billing", { ok: out && out.invoice.total_cents > 0 ? `Your agreement is ended. Invoice ${out.invoice.number} covers the early exit fee for ${out.months} month${out.months === 1 ? "" : "s"} and any commission due. If you are leaving because of a fault in BookItLah, contact us and we will review the fee.` : "Your agreement is ended." });
+  }
   await q("UPDATE businesses SET status = 'cancelled' WHERE id = $1", [ctx.business.id]);
   await q("UPDATE sub_invoices SET status = 'void' WHERE business_id = $1 AND status = 'due'", [ctx.business.id]);
   await audit(ctx, "subscription.cancelled");

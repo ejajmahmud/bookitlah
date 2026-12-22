@@ -90,7 +90,7 @@ export default async function Home() {
           <h2 className="max-w-2xl text-3xl font-extrabold leading-tight tracking-tight text-white">{t("owner_title")}</h2>
           <p className="mt-3 max-w-xl text-sm text-blue-100">Online booking page, live slots, counter POS, QR check-in and emailed invoices from RM79 a month. No setup fee.</p>
           <div className="mt-6 flex flex-wrap gap-3">
-            <Link href="/launch" className="inline-flex rounded-lg bg-white px-5 py-2.5 text-sm font-bold text-blue-700 hover:bg-blue-50">Founding venues: free for 12 months</Link>
+            <Link href="/launch" className="inline-flex rounded-lg bg-white px-5 py-2.5 text-sm font-bold text-blue-700 hover:bg-blue-50">First 60 venues: Pro free for 12 months</Link>
             <Link href="/auth/register?as=business" className="inline-flex rounded-lg border border-white/50 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/10">{t("owner_cta")}</Link>
             <Link href="/pricing" className="inline-flex rounded-lg border border-white/50 px-5 py-2.5 text-sm font-bold text-white hover:bg-white/10">{t("nav_pricing")}</Link>
           </div>
