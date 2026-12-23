@@ -1,5 +1,6 @@
 import { q, q1, tx, type Queryable } from "@/lib/db";
 import { hasFeature } from "@/lib/plans";
+import { redeemPromo, validatePromo } from "@/lib/promo";
 import { addDays, instantOf, myNow, normPhone, randomCode, weekdayOf } from "@/lib/util";
 
 /** Lock granularity in minutes. Slot lengths and service durations are multiples of this. */
@@ -8,7 +9,7 @@ export const HOLD_MINUTES = 15;
 export const MAX_ADVANCE_DAYS = 60;
 
 export class BookingError extends Error {
-  constructor(public code: "SLOT_TAKEN" | "CLOSED" | "PAST" | "INVALID" | "NOT_FOUND" | "TOO_LATE") {
+  constructor(public code: "SLOT_TAKEN" | "CLOSED" | "PAST" | "INVALID" | "NOT_FOUND" | "TOO_LATE" | "PROMO") {
     super(code);
   }
 }
@@ -61,11 +62,15 @@ async function resourcesFor(db: Queryable, outletId: string, service: any) {
 
 /** Release slots held by unpaid online bookings whose hold has run out. */
 export async function releaseExpiredHolds(db: Queryable = { query: q }) {
-  const stale = await db.query<{ id: string }>(
+  const stale = await db.query<{ id: string; outlet_id: string; promo_code: string }>(
     `UPDATE bookings SET status = 'expired', cancelled_at = now()
-     WHERE status = 'pending' AND hold_expires_at IS NOT NULL AND hold_expires_at < now() RETURNING id`
+     WHERE status = 'pending' AND hold_expires_at IS NOT NULL AND hold_expires_at < now() RETURNING id, outlet_id, promo_code`
   );
   if (stale.length) await db.query("DELETE FROM booking_slots WHERE booking_id = ANY($1)", [stale.map((s) => s.id)]);
+  // An unpaid hold that ran out gives its promo use back, so abandoned checkouts cannot exhaust a limited code.
+  for (const s of stale) {
+    if (s.promo_code) await db.query("UPDATE promo_codes SET used = GREATEST(used - 1, 0) WHERE outlet_id = $1 AND code = $2", [s.outlet_id, s.promo_code]);
+  }
   return stale.length;
 }
 
@@ -113,31 +118,52 @@ export async function availability(outlet: any, service: any, date: string, busi
   return slots;
 }
 
+/**
+ * Find or create the customer behind a booking or sale.
+ * `trusted` is for details typed in by venue staff. Details typed into the public booking page are not trusted:
+ * they can fill blanks on a matching record but never overwrite it, and never attach it to a signed-in account
+ * unless the email already matches. A phone match with a different email gets a separate record, so one person
+ * cannot redirect another's tickets by booking with their number.
+ */
 export async function upsertCustomer(
   db: Queryable,
   businessId: string,
-  c: { name: string; phone?: string; email?: string; userId?: string | null }
+  c: { name: string; phone?: string; email?: string; userId?: string | null },
+  trusted = false
 ) {
   const phone = normPhone(c.phone ?? "");
   const email = (c.email ?? "").trim().toLowerCase();
+  const fresh = () => insertCustomer(db, businessId, c.name, phone, email, c.userId ?? null);
   let row: any = null;
-  if (phone) row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND phone = $2 LIMIT 1", [businessId, phone]))[0];
-  if (!row && email) row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND email = $2 LIMIT 1", [businessId, email]))[0];
-  if (row) {
-    const rows = await db.query(
-      `UPDATE customers SET name = CASE WHEN $2 <> '' THEN $2 ELSE name END,
-         email = CASE WHEN $3 <> '' THEN $3 ELSE email END,
-         phone = CASE WHEN $4 <> '' THEN $4 ELSE phone END,
-         user_id = COALESCE(user_id, $5) WHERE id = $1 RETURNING *`,
-      [row.id, c.name.trim(), email, phone, c.userId ?? null]
-    );
-    return rows[0];
+  if (phone) row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND phone = $2 ORDER BY created_at LIMIT 1", [businessId, phone]))[0];
+  if (!trusted && row && row.email && email && row.email !== email) {
+    row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND phone = $2 AND email = $3 LIMIT 1", [businessId, phone, email]))[0] ?? null;
+    if (!row) return fresh();
   }
-  const rows = await db.query(
-    "INSERT INTO customers (business_id, user_id, name, phone, email) VALUES ($1, $2, $3, $4, $5) RETURNING *",
-    [businessId, c.userId ?? null, c.name.trim() || "Guest", phone, email]
-  );
-  return rows[0];
+  if (!row && email) row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND email = $2 ORDER BY created_at LIMIT 1", [businessId, email]))[0];
+  if (!trusted && row && row.phone && phone && row.phone !== phone) return fresh();
+  if (!row) return fresh();
+  if (trusted) {
+    return (
+      await db.query(
+        `UPDATE customers SET name = CASE WHEN $2 <> '' THEN $2 ELSE name END, email = CASE WHEN $3 <> '' THEN $3 ELSE email END,
+           phone = CASE WHEN $4 <> '' THEN $4 ELSE phone END WHERE id = $1 RETURNING *`,
+        [row.id, c.name.trim(), email, phone]
+      )
+    )[0];
+  }
+  const mayLink = Boolean(email) && (row.email === email || !row.email);
+  return (
+    await db.query(
+      `UPDATE customers SET name = CASE WHEN name = '' OR name = 'Guest' THEN $2 ELSE name END, email = CASE WHEN email = '' THEN $3 ELSE email END,
+         phone = CASE WHEN phone = '' THEN $4 ELSE phone END, user_id = CASE WHEN $6 THEN COALESCE(user_id, $5) ELSE user_id END WHERE id = $1 RETURNING *`,
+      [row.id, c.name.trim() || "Guest", email, phone, c.userId ?? null, mayLink]
+    )
+  )[0];
+}
+
+async function insertCustomer(db: Queryable, businessId: string, name: string, phone: string, email: string, userId: string | null) {
+  return (await db.query("INSERT INTO customers (business_id, user_id, name, phone, email) VALUES ($1, $2, $3, $4, $5) RETURNING *", [businessId, userId, name.trim() || "Guest", phone, email]))[0];
 }
 
 export interface NewBooking {
@@ -154,6 +180,8 @@ export interface NewBooking {
   notes?: string;
   /** Counter staff may override the computed price. */
   priceCentsOverride?: number | null;
+  /** Promo code typed by the customer. Ignored for counter bookings. */
+  promoCode?: string;
 }
 
 function isUniqueViolation(err: unknown) {
@@ -178,6 +206,8 @@ export async function createBooking(input: NewBooking) {
       if (!service) throw new BookingError("NOT_FOUND");
       const endMin = startMin + service.duration_min;
       if (!intervalsFor(outlet, date).some(([o, c]) => startMin >= o && endMin <= c)) throw new BookingError("CLOSED");
+      // Customers can only start on the times the venue offers. Staff at the counter may book any 15 minute mark.
+      if (input.source !== "counter" && !onSlotGrid(outlet, date, startMin)) throw new BookingError("INVALID");
 
       const need = gridSlots(startMin, endMin);
       let candidates = await resourcesFor(db, outlet.id, service);
@@ -202,9 +232,20 @@ export async function createBooking(input: NewBooking) {
       if (input.priceCentsOverride != null && input.source === "counter") price = Math.max(0, input.priceCentsOverride);
 
       if (business.plan === "launch" && input.source !== "counter" && !outlet.gateway_active) throw new BookingError("INVALID");
+
+      let promoCode = "";
+      let discount = 0;
+      if (input.source !== "counter" && (input.promoCode ?? "").trim()) {
+        const check = await validatePromo(db, outlet.id, input.promoCode!, price, date);
+        if (!check.ok) throw new BookingError("PROMO");
+        if (!(await redeemPromo(db, check.promo.id))) throw new BookingError("PROMO");
+        promoCode = check.promo.code;
+        discount = check.discountCents;
+        price -= discount;
+      }
       const deposit = input.source === "counter" ? 0 : depositFor(outlet, price, business);
       const needsPayment = deposit > 0;
-      const customer = await upsertCustomer(db, business.id, input.customer);
+      const customer = await upsertCustomer(db, business.id, input.customer, input.source === "counter");
 
       let booking: any = null;
       for (let attempt = 0; attempt < 5 && !booking; attempt++) {
@@ -214,8 +255,9 @@ export async function createBooking(input: NewBooking) {
         booking = (
           await db.query<any>(
             `INSERT INTO bookings (code, business_id, outlet_id, resource_id, service_id, customer_id, member_id, service_name,
-               date, start_min, end_min, status, source, price_cents, deposit_cents, addons, notes, hold_expires_at)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+               date, start_min, end_min, status, source, price_cents, deposit_cents, addons, notes, hold_expires_at,
+               promo_code, discount_cents)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
             [
               code,
               business.id,
@@ -235,6 +277,8 @@ export async function createBooking(input: NewBooking) {
               JSON.stringify(addons.map((a) => ({ name: a.name, cents: a.price_cents }))),
               (input.notes ?? "").slice(0, 500),
               needsPayment ? new Date(Date.now() + HOLD_MINUTES * 60_000) : null,
+              promoCode,
+              discount,
             ]
           )
         )[0];
@@ -287,7 +331,13 @@ export async function cancelBooking(bookingId: string, opts: { status?: "cancell
  * Move a booking to another time, and optionally another court, in one transaction.
  * If the new time is taken the booking stays exactly where it was.
  */
-export async function rescheduleBooking(input: { bookingId: string; outlet: any; date: string; startMin: number; resourceId?: string | null; allowPast?: boolean }) {
+/** True when a start time is one the venue offers: a whole number of slot lengths after it opens. */
+export function onSlotGrid(outlet: any, date: string, startMin: number) {
+  const step = Math.max(GRID, outlet.slot_minutes as number);
+  return intervalsFor(outlet, date).some(([o, c]) => startMin >= o && startMin < c && (startMin - o) % step === 0);
+}
+
+export async function rescheduleBooking(input: { bookingId: string; outlet: any; date: string; startMin: number; resourceId?: string | null; allowPast?: boolean; maxMoves?: number; byCustomer?: boolean }) {
   const { outlet, date, startMin } = input;
   if (!Number.isInteger(startMin) || startMin % GRID !== 0) throw new BookingError("INVALID");
   const now = myNow();
@@ -298,10 +348,21 @@ export async function rescheduleBooking(input: { bookingId: string; outlet: any;
       await releaseExpiredHolds(db);
       const b = (await db.query<any>("SELECT * FROM bookings WHERE id = $1 AND outlet_id = $2 AND status IN ('pending','confirmed') FOR UPDATE", [input.bookingId, outlet.id]))[0];
       if (!b) throw new BookingError("NOT_FOUND");
+      // Checked under the row lock, so two requests at once cannot both get through.
+      if (input.maxMoves != null && b.moved_count >= input.maxMoves) throw new BookingError("TOO_LATE");
       const duration = b.end_min - b.start_min;
       const endMin = startMin + duration;
       if (!intervalsFor(outlet, date).some(([o, c]) => startMin >= o && endMin <= c)) throw new BookingError("CLOSED");
       const service = b.service_id ? (await db.query<any>("SELECT * FROM services WHERE id = $1", [b.service_id]))[0] : null;
+      if (input.byCustomer) {
+        if (!onSlotGrid(outlet, date, startMin)) throw new BookingError("INVALID");
+        // A customer keeps the price they paid, so they may only move between times that cost the same.
+        const business = (await db.query<any>("SELECT * FROM businesses WHERE id = $1", [b.business_id]))[0];
+        if (service && business && hasFeature(business, "peak_pricing")) {
+          const rules = await db.query<any>("SELECT * FROM price_rules WHERE outlet_id = $1 AND active ORDER BY start_min", [outlet.id]);
+          if (priceAt(service, rules, date, startMin).cents !== priceAt(service, rules, b.date, b.start_min).cents) throw new BookingError("PROMO");
+        }
+      }
       let candidates = await resourcesFor(db, outlet.id, service);
       if (input.resourceId) candidates = candidates.filter((r) => r.id === input.resourceId);
       else candidates = [...candidates].sort((x, y) => Number(y.id === b.resource_id) - Number(x.id === b.resource_id)); // prefer the same court

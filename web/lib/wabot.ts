@@ -1,5 +1,6 @@
 import { q, q1 } from "@/lib/db";
 import { askAssistant, plainBrief } from "@/lib/ai";
+import { customerCancel } from "@/lib/cancel";
 import { addClosure, availability, BookingError, cancelBooking, canCustomerCancel, createBooking, getBookingByCode } from "@/lib/booking";
 import { notifyVenue, sendCampaign, sendCancellation } from "@/lib/messages";
 import { LIVE } from "@/lib/public";
@@ -103,10 +104,8 @@ async function customer(phone: string, text: string): Promise<string> {
     const b = await getBookingByCode(cancel[1]);
     if (!b || normPhone(b.customer_phone) !== phone) return "I could not find that booking under your number.";
     if (!canCustomerCancel(b)) return `It is too late to cancel ${b.code} here. Please contact ${b.outlet_name}.`;
-    await cancelBooking(b.id);
-    await sendCancellation(b.id).catch(() => {});
-    await notifyVenue(b.id, "cancelled").catch(() => {});
-    return `Booking ${b.code} is cancelled.`;
+    await customerCancel(b);
+    return `Booking ${b.code} is cancelled. Anything you paid online goes back to your original payment method.`;
   }
 
   const book = /^(?:book|tempah)\s+(.+)$/i.exec(t);

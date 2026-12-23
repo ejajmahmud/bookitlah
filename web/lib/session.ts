@@ -86,8 +86,8 @@ export async function portalCtx(opts: CtxOpts = {}): Promise<PortalCtx> {
     role = (member.role as Role) in RANK ? (member.role as Role) : "staff";
   }
 
-  if (opts.minRole && RANK[role] < RANK[opts.minRole]) redirect("/portal?denied=1");
-  if (!opts.allowSuspended && !isOperational(business)) redirect("/portal/billing");
+  if (opts.minRole && RANK[role] < RANK[opts.minRole]) redirect(isOperational(business) ? "/portal?denied=1" : "/portal/paused");
+  if (!opts.allowSuspended && !isOperational(business)) redirect(role === "owner" ? "/portal/billing" : "/portal/paused");
   if (opts.feature && !hasFeature(business, opts.feature)) redirect(`/portal/billing?upgrade=${opts.feature}`);
 
   let outlets = await q<any>("SELECT * FROM outlets WHERE business_id = $1 ORDER BY created_at", [business.id]);

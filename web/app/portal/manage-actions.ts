@@ -1,6 +1,6 @@
 "use server";
 
-import { findUserByEmail, createUser, issueToken } from "@/lib/accounts";
+import { claimUnverified, createUser, findUserByEmail, issueToken } from "@/lib/accounts";
 import { GRID } from "@/lib/booking";
 import { q, q1 } from "@/lib/db";
 import { back, bool, int, str } from "@/lib/form";
@@ -112,50 +112,97 @@ export async function saveHoursAction(fd: FormData) {
 }
 
 // ---------- staff ----------
+/** Give a team member a login: link (or create) the account for that email and email them how to get in. */
+async function inviteMember(ctx: Awaited<ReturnType<typeof portalCtx>>, name: string, email: string, role: string) {
+  const existing = await findUserByEmail(email);
+  // An account nobody proved they own may have been set up by someone else: wipe its password before linking.
+  if (existing && !existing.email_verified_at) await claimUnverified(existing.id);
+  const user = existing ?? (await createUser({ name, email }));
+  const who = escapeHtml(ctx.user.name || "Your manager");
+  const where = escapeHtml(ctx.business.name);
+  const needsPassword = !existing || !existing.password_hash || !existing.email_verified_at;
+  let sent: boolean;
+  if (needsPassword) {
+    const token = await issueToken(user.id, "reset", 60 * 24 * 7);
+    sent = await sendEmail({ businessId: ctx.business.id, kind: "invite" }, email, `You have been added to ${ctx.business.name} on BookItLah`, {
+      title: `Join ${where}`,
+      bodyHtml: `<p>${who} added you as ${role} at <strong>${where}</strong>.</p><p>Set your password to sign in. The link works for 7 days.</p>`,
+      ctaLabel: "Set password and sign in",
+      ctaUrl: `${appUrl()}/auth/create-password?token=${token}`,
+    });
+  } else {
+    // They already have a working login: tell them, and leave their password and any reset link alone.
+    sent = await sendEmail({ businessId: ctx.business.id, kind: "invite" }, email, `You have been added to ${ctx.business.name} on BookItLah`, {
+      title: `You have joined ${where}`,
+      bodyHtml: `<p>${who} added you as ${role} at <strong>${where}</strong>.</p><p>Sign in with your usual BookItLah email and password.</p>`,
+      ctaLabel: "Sign in",
+      ctaUrl: `${appUrl()}/auth/login`,
+    });
+  }
+  return { userId: user.id, sent };
+}
+
 export async function saveMemberAction(fd: FormData) {
   const ctx = await portalCtx({ minRole: "manager" });
   const here = "/portal/staff";
+  const owner = atLeast(ctx, "owner");
   const id = str(fd, "id", 60);
   const name = str(fd, "name", 80);
   const email = str(fd, "email", 160).toLowerCase();
   let role = str(fd, "role");
-  if (!["staff", "manager", "owner"].includes(role)) role = "staff";
-  if (role !== "staff" && !atLeast(ctx, "owner")) back(here, { err: "Only the owner can create managers." });
+  if (!["staff", "manager"].includes(role)) role = "staff";
+  if (role !== "staff" && !owner) back(here, { err: "Only the owner can create managers." });
   if (name.length < 2) back(here, { err: "Enter the staff member's name." });
-  const outletId = ctx.outlets.find((o) => o.id === str(fd, "outlet", 60))?.id ?? null;
+  if (email && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) back(here, { err: "Enter one valid email address." });
+  // A manager tied to one outlet can only place people in that outlet.
+  const ownOutlet = !owner && ctx.member?.outlet_id ? ctx.member.outlet_id : null;
+  const outletId = ownOutlet ?? ctx.outlets.find((o) => o.id === str(fd, "outlet", 60))?.id ?? null;
   const pct = Math.max(0, Math.min(100, int(fd, "commission", 0)));
   const salary = toCents(str(fd, "salary"));
 
   if (id) {
-    const existing = await q1<any>("SELECT * FROM members WHERE id = $1 AND business_id = $2", [id, ctx.business.id]);
+    const existing = await q1<any>("SELECT * FROM members WHERE id = $1 AND business_id = $2 AND active", [id, ctx.business.id]);
     if (!existing) back(here, { err: "Staff member not found." });
-    if (existing.role === "owner") role = "owner";
-    await q("UPDATE members SET name=$1, phone=$2, role=$3, outlet_id=$4, commission_pct=$5, base_salary_cents=$6 WHERE id=$7", [name, str(fd, "phone", 30), role, outletId, pct, salary, id]);
-    back(here, { ok: "Staff member saved." });
+    if (!owner) {
+      // Managers look after staff, not themselves, other managers or the owner, and not staff of another outlet.
+      if (existing.role !== "staff" || existing.id === ctx.member?.id) back(here, { err: "Only the owner can change this person." });
+      if (ownOutlet && existing.outlet_id !== ownOutlet) back(here, { err: "That staff member belongs to another outlet." });
+    }
+    // Only the owner changes roles and pay. Everyone else's edit keeps what is already there.
+    const nextRole = existing.role === "owner" ? "owner" : owner ? role : existing.role;
+    const nextPct = owner ? pct : existing.commission_pct;
+    const nextSalary = owner ? salary : existing.base_salary_cents;
+    const nextOutlet = existing.role === "owner" ? null : owner ? outletId : existing.outlet_id;
+    let note = "";
+    let userId = existing.user_id;
+    let nextEmail = existing.email;
+    if (!existing.user_id && email) {
+      if (await q1("SELECT 1 FROM members WHERE business_id = $1 AND email = $2 AND active AND id <> $3", [ctx.business.id, email, id])) back(here, { err: "Someone with that email is already on your team." });
+      const inv = await inviteMember(ctx, name, email, nextRole);
+      userId = inv.userId;
+      nextEmail = email;
+      note = inv.sent ? ` An invitation was emailed to ${email}.` : " The invitation email could not be sent; ask them to use Forgot password on the sign-in page.";
+    }
+    await q("UPDATE members SET name=$1, phone=$2, role=$3, outlet_id=$4, commission_pct=$5, base_salary_cents=$6, user_id=$7, email=$8 WHERE id=$9", [name, str(fd, "phone", 30), nextRole, nextOutlet, nextPct, nextSalary, userId, nextEmail, id]);
+    await audit(ctx, "staff.updated", `${name}${owner ? ` as ${nextRole}` : ""}`);
+    back(here, { ok: `Staff member saved.${note}` });
   }
 
   const limit = staffLimit(ctx.business);
   const count = (await q1<any>("SELECT COUNT(*)::int AS c FROM members WHERE business_id = $1 AND active AND role <> 'owner'", [ctx.business.id]))!.c;
   if (limit != null && count >= limit) back(here, { err: `The Starter package includes up to ${limit} staff accounts. Upgrade to Pro for unlimited staff.` });
-  if (role === "owner") role = "manager";
 
   let userId: string | null = null;
   let invited = false;
   if (email) {
     if (await q1("SELECT 1 FROM members WHERE business_id = $1 AND email = $2 AND active", [ctx.business.id, email])) back(here, { err: "Someone with that email is already on your team." });
-    const user = (await findUserByEmail(email)) ?? (await createUser({ name, email }));
-    userId = user.id;
-    const token = await issueToken(user.id, "reset", 60 * 24 * 7);
-    invited = await sendEmail({ businessId: ctx.business.id, kind: "invite" }, email, `You have been added to ${ctx.business.name} on BookItLah`, {
-      title: `Join ${escapeHtml(ctx.business.name)}`,
-      bodyHtml: `<p>${escapeHtml(ctx.user.name || "Your manager")} added you as ${role} at <strong>${escapeHtml(ctx.business.name)}</strong>.</p><p>Set your password to sign in. The link works for 7 days.</p>`,
-      ctaLabel: "Set password and sign in",
-      ctaUrl: `${appUrl()}/auth/create-password?token=${token}`,
-    });
+    const inv = await inviteMember(ctx, name, email, role);
+    userId = inv.userId;
+    invited = inv.sent;
   }
-  await q("INSERT INTO members (business_id, user_id, outlet_id, name, email, phone, role, commission_pct, base_salary_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [ctx.business.id, userId, outletId, name, email, str(fd, "phone", 30), role, pct, salary]);
+  await q("INSERT INTO members (business_id, user_id, outlet_id, name, email, phone, role, commission_pct, base_salary_cents) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)", [ctx.business.id, userId, outletId, name, email, str(fd, "phone", 30), role, owner ? pct : 0, owner ? salary : 0]);
   await audit(ctx, "staff.added", `${name} as ${role}`);
-  back(here, { ok: email ? (invited ? `${name} added. An invitation was emailed to ${email}.` : `${name} added, but the invitation email could not be sent. Ask them to use Forgot password on the sign-in page.`) : `${name} added without a login. Add an email later to give them access.` });
+  back(here, { ok: email ? (invited ? `${name} added. An invitation was emailed to ${email}.` : `${name} added, but the invitation email could not be sent. Ask them to use Forgot password on the sign-in page.`) : `${name} added without a login. Edit them and add an email to give them access.` });
 }
 
 export async function removeMemberAction(fd: FormData) {

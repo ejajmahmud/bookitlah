@@ -41,10 +41,11 @@ export async function bookAction(fd: FormData) {
       source: "online",
       addonIds: fd.getAll("addon").map(String).slice(0, 10),
       notes: str(fd, "notes", 300),
+      promoCode: str(fd, "promo", 40),
     });
   } catch (e) {
     if (e instanceof BookingError) {
-      back(here, { err: e.code === "SLOT_TAKEN" ? "Someone just took that time. Please pick another." : e.code === "PAST" ? "That time has already passed." : "That time is not available." });
+      back(here, { err: e.code === "SLOT_TAKEN" ? "Someone just took that time. Please pick another." : e.code === "PAST" ? "That time has already passed." : e.code === "PROMO" ? "That promo code is not valid for this booking." : "That time is not available." });
     }
     throw e;
   }
@@ -75,6 +76,7 @@ export async function waitlistAction(fd: FormData) {
   const phone = normPhone(str(fd, "phone", 30));
   const email = str(fd, "email", 160).toLowerCase();
   if (name.length < 2 || (!phone && !email)) back(here, { err: "Enter your name and a mobile number or email." });
+  if (email && !/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(email)) back(here, { err: "Enter one valid email address." });
   await q("INSERT INTO waitlist (outlet_id, service_id, name, phone, email, date) VALUES ($1,$2,$3,$4,$5,$6)", [venue.outlet.id, venue.services.find((s: any) => s.id === str(fd, "service", 60))?.id ?? null, name, phone, email, date]);
   back(here, { ok: "You are on the waitlist. We will message you as soon as a slot opens." });
 }

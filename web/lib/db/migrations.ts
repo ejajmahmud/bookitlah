@@ -537,4 +537,32 @@ CREATE TABLE cash_closings (
 )
 `,
   },
+  {
+    id: "007_pending_plan",
+    sql: `
+ALTER TABLE businesses ADD COLUMN pending_plan TEXT;
+ALTER TABLE businesses ADD COLUMN pending_cycle TEXT
+`,
+  },
+  {
+    id: "008_invoicing",
+    sql: `
+ALTER TABLE invoices ADD COLUMN kind TEXT NOT NULL DEFAULT 'receipt';
+ALTER TABLE invoices ADD COLUMN status TEXT NOT NULL DEFAULT 'paid';
+ALTER TABLE invoices ADD COLUMN due_date TEXT;
+ALTER TABLE invoices ADD COLUMN notes TEXT NOT NULL DEFAULT '';
+ALTER TABLE invoices ADD COLUMN bill_address TEXT NOT NULL DEFAULT '';
+ALTER TABLE invoices ADD COLUMN discount_cents INT NOT NULL DEFAULT 0;
+ALTER TABLE invoices ADD COLUMN voided_at TIMESTAMPTZ;
+ALTER TABLE invoices ADD COLUMN ref_invoice_id TEXT;
+UPDATE invoices SET status = CASE WHEN paid_cents >= total_cents THEN 'paid' WHEN paid_cents > 0 THEN 'part_paid' ELSE 'unpaid' END;
+ALTER TABLE payments ADD COLUMN invoice_id TEXT;
+ALTER TABLE businesses ADD COLUMN legal_name TEXT NOT NULL DEFAULT '';
+ALTER TABLE businesses ADD COLUMN reg_no TEXT NOT NULL DEFAULT '';
+ALTER TABLE businesses ADD COLUMN tax_no TEXT NOT NULL DEFAULT '';
+ALTER TABLE businesses ADD COLUMN invoice_address TEXT NOT NULL DEFAULT '';
+ALTER TABLE businesses ADD COLUMN invoice_footer TEXT NOT NULL DEFAULT '';
+ALTER TABLE businesses ADD COLUMN invoice_terms_days INT NOT NULL DEFAULT 14
+`,
+  },
 ];

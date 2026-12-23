@@ -1,5 +1,5 @@
 import { q1 } from "@/lib/db";
-import { outletKeys, platformKeys, settlePayment, verifyHitpaySignature } from "@/lib/payments";
+import { outletKeysStored, platformKeys, settlePayment, verifyHitpaySignature } from "@/lib/payments";
 import { NextResponse } from "next/server";
 
 // HitPay calls this for each payment. The address is set per payment request, so other systems
@@ -7,7 +7,7 @@ import { NextResponse } from "next/server";
 export async function POST(request: Request) {
   const scope = new URL(request.url).searchParams.get("o") ?? "";
   const params = new URLSearchParams(await request.text());
-  const keys = scope === "platform" ? platformKeys() : outletKeys(await q1("SELECT * FROM outlets WHERE id = $1", [scope]));
+  const keys = scope === "platform" ? platformKeys() : outletKeysStored(await q1("SELECT * FROM outlets WHERE id = $1", [scope]));
   if (!keys) return NextResponse.json({ error: "Unknown gateway" }, { status: 404 });
   if (!verifyHitpaySignature(params, keys.salt)) return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
 

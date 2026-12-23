@@ -27,7 +27,7 @@ export async function createUser(input: { name: string; email: string; password?
   const row = await q1<UserRow>(
     `INSERT INTO users (email, name, phone, password_hash, email_verified_at)
      VALUES ($1, $2, $3, $4, $5) RETURNING id, email, name, phone, is_hq, email_verified_at`,
-    [email, input.name.trim(), input.phone ?? "", input.password ? hashPassword(input.password) : null, input.verified ? new Date() : null]
+    [email, input.name.trim(), input.phone ?? "", input.password ? await hashPassword(input.password) : null, input.verified ? new Date() : null]
   );
   return row!;
 }
@@ -36,7 +36,7 @@ export async function createUser(input: { name: string; email: string; password?
 export async function upsertOAuthUser(email: string, name: string) {
   const existing = await findUserByEmail(email);
   if (existing) {
-    if (!existing.email_verified_at) await q("UPDATE users SET email_verified_at = now() WHERE id = $1", [existing.id]);
+    if (!existing.email_verified_at) await claimUnverified(existing.id);
     return existing;
   }
   return createUser({ name: name || email.split("@")[0], email, verified: true });
@@ -46,17 +46,17 @@ export async function upsertOAuthUser(email: string, name: string) {
 export async function checkLogin(email: string, password: string): Promise<UserRow | null> {
   const u = await q1<any>("SELECT * FROM users WHERE email = $1", [normEmail(email)]);
   if (!u) {
-    hashPassword(password); // keep timing similar for unknown accounts
+    await hashPassword(password); // keep timing similar for unknown accounts
     return null;
   }
   if (u.locked_until && new Date(u.locked_until).getTime() > Date.now()) return null;
-  if (!verifyPassword(password, u.password_hash)) {
-    const failed = u.failed_logins + 1;
-    await q("UPDATE users SET failed_logins = $2, locked_until = $3 WHERE id = $1", [
-      u.id,
-      failed >= MAX_FAILED ? 0 : failed,
-      failed >= MAX_FAILED ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null,
-    ]);
+  if (!(await verifyPassword(password, u.password_hash))) {
+    // Counted in the database in one statement, so parallel guesses cannot all read the same count.
+    await q(
+      `UPDATE users SET locked_until = CASE WHEN failed_logins + 1 >= $2 THEN now() + ($3 || ' minutes')::interval ELSE locked_until END,
+         failed_logins = CASE WHEN failed_logins + 1 >= $2 THEN 0 ELSE failed_logins + 1 END WHERE id = $1`,
+      [u.id, MAX_FAILED, String(LOCK_MINUTES)]
+    );
     return null;
   }
   if (u.failed_logins || u.locked_until) await q("UPDATE users SET failed_logins = 0, locked_until = NULL WHERE id = $1", [u.id]);
@@ -87,7 +87,7 @@ export async function consumeToken(token: string, kind: "verify" | "reset") {
 export async function setPassword(userId: string, password: string) {
   await q(
     "UPDATE users SET password_hash = $2, failed_logins = 0, locked_until = NULL, password_changed_at = now(), email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1",
-    [userId, hashPassword(password)]
+    [userId, await hashPassword(password)]
   );
 }
 
@@ -108,8 +108,8 @@ export async function rateLimit(key: string, max: number, windowSeconds: number)
 export async function changePassword(userId: string, current: string, next: string) {
   const u = await q1<any>("SELECT password_hash FROM users WHERE id = $1", [userId]);
   if (!u) return false;
-  if (u.password_hash && !verifyPassword(current, u.password_hash)) return false;
-  await q("UPDATE users SET password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = NULL WHERE id = $1", [userId, hashPassword(next)]);
+  if (u.password_hash && !(await verifyPassword(current, u.password_hash))) return false;
+  await q("UPDATE users SET password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = NULL WHERE id = $1", [userId, await hashPassword(next)]);
   await q("DELETE FROM auth_tokens WHERE user_id = $1 AND kind = 'reset'", [userId]);
   return true;
 }
@@ -118,4 +118,14 @@ export async function changePassword(userId: string, current: string, next: stri
 export async function rateCount(key: string, windowSeconds: number) {
   const row = await q1<{ c: number }>("SELECT COUNT(*)::int AS c FROM rate_hits WHERE key = $1 AND at > $2", [key, new Date(Date.now() - windowSeconds * 1000)]);
   return row?.c ?? 0;
+}
+
+/**
+ * An account whose email was never confirmed may have been created by someone else. When the real owner of the
+ * address turns up (through Google, or an invitation sent to that address), the password that was set on it is
+ * removed and every session opened with it ends.
+ */
+export async function claimUnverified(userId: string) {
+  await q("UPDATE users SET password_hash = NULL, password_changed_at = now(), email_verified_at = now(), failed_logins = 0, locked_until = NULL WHERE id = $1 AND email_verified_at IS NULL", [userId]);
+  await q("DELETE FROM auth_tokens WHERE user_id = $1", [userId]);
 }

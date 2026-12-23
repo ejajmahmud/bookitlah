@@ -12,6 +12,7 @@ export const metadata: Metadata = {
   authors: [{ name: "Zylax Technologies" }],
   creator: "Zylax Technologies",
   publisher: "Zylax Technologies",
+  appleWebApp: { capable: true, title: "BookItLah", statusBarStyle: "default" },
   openGraph: {
     title: "BookItLah",
     description: "Bookings, counter sales and staff in one system. By Zylax Technologies, Kuala Lumpur.",

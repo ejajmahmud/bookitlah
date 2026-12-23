@@ -119,18 +119,23 @@ export function randomToken(bytes = 32) {
   return crypto.randomBytes(bytes).toString("hex");
 }
 
-export function hashPassword(password: string) {
+function scrypt(password: string, salt: Buffer, len: number) {
+  return new Promise<Buffer>((resolve, reject) => crypto.scrypt(password, salt, len, (err, key) => (err ? reject(err) : resolve(key))));
+}
+
+/** Hash a password. Runs off the main thread, so a burst of sign-ins cannot stall other requests. */
+export async function hashPassword(password: string) {
   const salt = crypto.randomBytes(16);
-  const hash = crypto.scryptSync(password, salt, 64);
+  const hash = await scrypt(password, salt, 64);
   return `scrypt$${salt.toString("hex")}$${hash.toString("hex")}`;
 }
 
-export function verifyPassword(password: string, stored: string | null | undefined) {
+export async function verifyPassword(password: string, stored: string | null | undefined) {
   if (!stored) return false;
   const [scheme, saltHex, hashHex] = stored.split("$");
   if (scheme !== "scrypt" || !saltHex || !hashHex) return false;
   const expected = Buffer.from(hashHex, "hex");
-  const actual = crypto.scryptSync(password, Buffer.from(saltHex, "hex"), expected.length);
+  const actual = await scrypt(password, Buffer.from(saltHex, "hex"), expected.length);
   return crypto.timingSafeEqual(actual, expected);
 }
 

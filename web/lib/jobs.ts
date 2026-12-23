@@ -30,11 +30,11 @@ async function reminders() {
 async function closeOutDay() {
   const now = myNow();
   await q("UPDATE bookings SET status = 'completed' WHERE status = 'checked_in' AND (date < $1 OR (date = $1 AND end_min <= $2))", [now.date, now.minutes]);
-  const missed = await q<any>("UPDATE bookings SET status = 'no_show' WHERE status = 'confirmed' AND date < $1 RETURNING id", [now.date]);
-  if (missed.length) await q("DELETE FROM booking_slots WHERE booking_id = ANY($1)", [missed.map((m) => m.id)]);
+  // A booking the venue never scanned is taken as a visit that happened. Staff mark a no-show themselves on the day.
+  await q("UPDATE bookings SET status = 'completed' WHERE status = 'confirmed' AND date < $1", [now.date]);
   const done = await q<any>(
     `SELECT b.id FROM bookings b JOIN businesses z ON z.id = b.business_id
-     WHERE b.status = 'completed' AND b.review_asked_at IS NULL AND b.date >= $1 AND z.plan IN ('pro','multi') LIMIT 50`,
+     WHERE b.status = 'completed' AND b.review_asked_at IS NULL AND b.date >= $1 AND z.plan IN ('pro','multi','launch') LIMIT 50`,
     [addDays(now.date, -1)]
   );
   for (const b of done) await askForReview(b.id).catch(() => {});
@@ -44,7 +44,7 @@ async function closeOutDay() {
 async function winBack() {
   const now = myNow();
   if (now.minutes < 660 || !(await once(`winback:${now.date}`))) return;
-  const businesses = await q<any>("SELECT * FROM businesses WHERE plan IN ('pro','multi')");
+  const businesses = await q<any>("SELECT * FROM businesses WHERE plan IN ('pro','multi','launch')");
   for (const b of businesses) {
     if (!isOperational(b) || !hasFeature(b, "growth")) continue;
     const outlet = await q1<any>("SELECT * FROM outlets WHERE business_id = $1 AND published ORDER BY created_at LIMIT 1", [b.id]);
@@ -62,7 +62,7 @@ async function winBack() {
 async function morningBrief() {
   const now = myNow();
   if (now.minutes < 540 || !(await once(`brief:${now.date}`))) return;
-  const businesses = await q<any>("SELECT * FROM businesses WHERE plan IN ('pro','multi')");
+  const businesses = await q<any>("SELECT * FROM businesses WHERE plan IN ('pro','multi','launch')");
   for (const b of businesses) {
     if (!isOperational(b)) continue;
     const outlets = await q<any>("SELECT * FROM outlets WHERE business_id = $1", [b.id]);
@@ -91,6 +91,7 @@ export async function runJobs() {
         await q("DELETE FROM rate_hits WHERE at < now() - interval '1 day'");
         await q("DELETE FROM error_log WHERE created_at < now() - interval '30 days'");
         await q("DELETE FROM auth_tokens WHERE expires_at < now()");
+        await q("DELETE FROM notifications WHERE (read_at IS NOT NULL AND created_at < now() - interval '60 days') OR created_at < now() - interval '180 days'");
       }],
     ];
     for (const [name, fn] of steps) {

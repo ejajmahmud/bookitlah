@@ -1,7 +1,7 @@
 import NextAuth from "next-auth";
 import Credentials from "next-auth/providers/credentials";
 import Google from "next-auth/providers/google";
-import { checkLogin, rateLimit, upsertOAuthUser } from "@/lib/accounts";
+import { checkLogin, normEmail, rateLimit, upsertOAuthUser } from "@/lib/accounts";
 import { q1 } from "@/lib/db";
 
 declare module "next-auth" {
@@ -23,7 +23,7 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
         const email = String(credentials?.email ?? "");
         const password = String(credentials?.password ?? "");
         if (!email || !password) return null;
-        if (!(await rateLimit(`login:${email.toLowerCase()}`, 10, 600))) return null;
+        if (!(await rateLimit(`login:${normEmail(email)}`, 10, 600))) return null;
         const user = await checkLogin(email, password);
         if (!user) return null;
         return { id: user.id, email: user.email, name: user.name };

@@ -1,5 +1,6 @@
 import { tx } from "@/lib/db";
 import { nextNumber, upsertCustomer } from "@/lib/booking";
+import { notifyLowStock } from "@/lib/notifications";
 import { createInvoice } from "@/lib/payments";
 import { myNow, randomCode } from "@/lib/util";
 
@@ -32,22 +33,33 @@ export async function createOrder(input: {
   byName?: string;
 }) {
   const { business, outlet } = input;
-  if (!input.lines.length) throw new PosError("Add at least one item.");
+  if (!Array.isArray(input.lines) || !input.lines.length) throw new PosError("Add at least one item.");
   if (!METHODS.includes(input.method as any)) throw new PosError("Choose a payment method.");
-  return tx(async (db) => {
+  const lowStock: any[] = [];
+  const result = await tx(async (db) => {
+    lowStock.length = 0;
     const memberIds = new Set((await db.query<any>("SELECT id FROM members WHERE business_id = $1 AND active", [business.id])).map((m) => m.id));
     const seller = input.memberId && memberIds.has(input.memberId) ? input.memberId : null;
     const items: { kind: string; ref: string | null; name: string; qty: number; cents: number; member: string | null }[] = [];
     const bookingsToSettle: { id: string; cents: number }[] = [];
     const passesToGrant: any[] = [];
 
+    const seenBookings = new Set<string>();
     for (const l of input.lines.slice(0, 50)) {
-      const qty = Math.max(1, Math.min(999, Math.round(l.qty || 1)));
+      if (!l || typeof l !== "object") throw new PosError("One of the items could not be added.");
+      const rawQty = Number(l.qty);
+      const qty = Math.max(1, Math.min(999, Number.isFinite(rawQty) ? Math.round(rawQty) : 1));
+      if (l.kind === "booking") {
+        if (seenBookings.has(String(l.id))) continue;
+        seenBookings.add(String(l.id));
+      }
       const member = l.memberId && memberIds.has(l.memberId) ? l.memberId : seller;
       if (l.kind === "product") {
         const p = (await db.query<any>("UPDATE products SET stock = stock - $3 WHERE id = $1 AND outlet_id = $2 AND active AND stock >= $3 RETURNING *", [l.id, outlet.id, qty]))[0];
         if (!p) throw new PosError("Not enough stock for one of the products. Check the quantity.");
         await db.query("INSERT INTO stock_moves (product_id, delta, reason, by_name) VALUES ($1,$2,'Sale',$3)", [p.id, -qty, input.byName ?? ""]);
+        // Alert only on the sale that takes stock from above the alert level to at or below it.
+        if (p.stock <= p.low_stock_at && p.stock + qty > p.low_stock_at) lowStock.push(p);
         items.push({ kind: "product", ref: p.id, name: p.name, qty, cents: p.price_cents, member });
       } else if (l.kind === "service") {
         const s = (await db.query<any>("SELECT * FROM services WHERE id = $1 AND outlet_id = $2", [l.id, outlet.id]))[0];
@@ -78,7 +90,7 @@ export async function createOrder(input: {
     const discount = Math.max(0, Math.min(subtotal, Math.round(input.discountCents ?? 0)));
     const total = subtotal - discount;
     const c = input.customer;
-    const customer = c && (c.phone || c.email || c.name) ? await upsertCustomer(db, business.id, { name: c.name || "Walk-in", phone: c.phone, email: c.email }) : null;
+    const customer = c && (c.phone || c.email || c.name) ? await upsertCustomer(db, business.id, { name: c.name || "Walk-in", phone: c.phone, email: c.email }, true) : null;
     if (passesToGrant.length && !customer) throw new PosError("Enter the customer's name and mobile number to sell a package.");
     const today = myNow().date;
     const seq = await nextNumber(db, `ord:${outlet.id}:${today}`);
@@ -109,4 +121,6 @@ export async function createOrder(input: {
     const invoice = await createInvoice(db, { businessId: business.id, outletId: outlet.id, customerId: customer?.id ?? null, orderId: order.id, bookingId: bookingsToSettle[0]?.id ?? null, billTo: customer?.name ?? "", email: customer?.email ?? "", lines, paidCents: total });
     return { order, invoice, customer };
   });
+  for (const p of lowStock) await notifyLowStock(p, { id: outlet.id, business_id: business.id, name: outlet.name });
+  return result;
 }

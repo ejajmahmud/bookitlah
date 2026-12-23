@@ -70,6 +70,9 @@ export async function bookingStatusAction(fd: FormData) {
     back(here, { ok: `${b.code} marked as completed.` });
   }
   if (to === "cancelled" || to === "no_show") {
+    if (to === "cancelled" && !atLeast(ctx, "manager") && (await q1("SELECT 1 FROM payments WHERE booking_id = $1 AND status = 'paid' AND online", [b.id]))) {
+      back(here, { err: "This booking was paid online, so cancelling it sends a refund. Ask a manager to cancel it." });
+    }
     const done = await cancelBooking(b.id, { status: to });
     if (done) {
       if (to === "cancelled") {

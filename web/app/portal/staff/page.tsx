@@ -50,7 +50,7 @@ export default async function Staff({ searchParams }: { searchParams: Search }) 
           <form action={saveMemberAction} className="space-y-3" key={edit?.id ?? "new"}>
             {edit ? <input type="hidden" name="id" value={edit.id} /> : null}
             <Field label="Name"><input name="name" required className="bk-input" defaultValue={edit?.name ?? ""} /></Field>
-            {!edit ? <Field label="Email"><input name="email" type="email" className="bk-input" /></Field> : null}
+            {!edit || !edit.user_id ? <Field label="Email" hint={edit ? "Add an email to send this person a sign-in invitation." : undefined}><input name="email" type="email" className="bk-input" defaultValue={edit?.email ?? ""} /></Field> : null}
             <Field label="Mobile number"><input name="phone" type="tel" className="bk-input" defaultValue={edit?.phone ?? ""} /></Field>
             <Field label="Role" hint="Staff: bookings, check-in and POS. Manager: also services, stock, reports and settings.">
               <select name="role" className="bk-input" defaultValue={edit?.role ?? "staff"} disabled={edit?.role === "owner"}>
@@ -58,12 +58,12 @@ export default async function Staff({ searchParams }: { searchParams: Search }) 
               </select>
             </Field>
             {ctx.outlets.length > 1 ? <Field label="Works at"><select name="outlet" className="bk-input" defaultValue={edit?.outlet_id ?? ""}><option value="">All outlets</option>{ctx.outlets.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select></Field> : null}
-            {commissions ? (
+            {commissions && owner ? (
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Commission %"><input name="commission" type="number" min={0} max={100} className="bk-input" defaultValue={edit?.commission_pct ?? 0} /></Field>
                 <Field label="Base salary (RM)"><input name="salary" inputMode="decimal" className="bk-input" defaultValue={edit ? (edit.base_salary_cents / 100).toFixed(2) : ""} /></Field>
               </div>
-            ) : <p className="bk-muted text-xs">Commission tracking is part of the Pro package.</p>}
+            ) : commissions ? <p className="bk-muted text-xs">Only the owner sets commission and salary.</p> : <p className="bk-muted text-xs">Commission tracking is part of the Pro package.</p>}
             <div className="flex gap-2"><Submit>{edit ? "Save" : "Add staff member"}</Submit>{edit ? <Link href="/portal/staff" className="bk-btn-ghost">Cancel</Link> : null}</div>
           </form>
         </Card>

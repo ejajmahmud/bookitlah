@@ -1,5 +1,6 @@
 import { AutoSelect, Dropdown, ThemeToggle } from "@/components/client";
 import { Badge, Logo } from "@/components/ui";
+import { unreadCount } from "@/lib/notifications";
 import { hasFeature, isOperational, planOf, trialDaysLeft } from "@/lib/plans";
 import { atLeast, portalCtx } from "@/lib/session";
 import Link from "next/link";
@@ -16,6 +17,7 @@ export default async function PortalLayout({ children }: { children: React.React
   const b = ctx.business;
   const items = NAV.filter((n) => !n.minRole || atLeast(ctx, n.minRole)).map((n) => ({ href: n.href, label: n.label, group: n.group, locked: Boolean(n.feature && !hasFeature(b, n.feature)) }));
   const left = trialDaysLeft(b);
+  const unread = await unreadCount(b.id, ctx.outlets.map((o) => o.id)).catch(() => 0);
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-zinc-950">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[60] focus:rounded-lg focus:bg-blue-600 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white">Skip to content</a>
@@ -33,6 +35,10 @@ export default async function PortalLayout({ children }: { children: React.React
           </div>
           <a href={`/v/${ctx.outlet.slug}`} target="_blank" rel="noopener noreferrer" className="bk-btn-ghost bk-btn-sm hidden whitespace-nowrap md:inline-flex">Booking page</a>
           <span className="hidden sm:block"><ThemeToggle /></span>
+          <Link href="/portal/notifications" aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"} title="Notifications" className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-zinc-700 hover:bg-zinc-100 dark:text-zinc-200 dark:hover:bg-zinc-800">
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" /><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" /></svg>
+            {unread > 0 ? <span aria-hidden="true" className="absolute -right-0.5 -top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold leading-none text-white ring-2 ring-white dark:ring-zinc-950">{unread > 9 ? "9+" : unread}</span> : null}
+          </Link>
           <Dropdown
             label="Account menu"
             summary={<>
@@ -54,17 +60,17 @@ export default async function PortalLayout({ children }: { children: React.React
         {ctx.impersonating ? (
           <form action={stopImpersonatingAction} className="no-print flex items-center justify-between gap-3 bg-amber-100 px-4 py-2 sm:px-6 text-sm font-semibold text-amber-900">
             <span>Zylax HQ is viewing {b.name}. Every action is recorded in the audit log.</span>
-            <button className="underline">Return to HQ</button>
+            <button className="bk-pill">Return to HQ</button>
           </form>
         ) : null}
-        {ctx.user.verified === false && !ctx.impersonating ? <div className="no-print bg-zinc-900 px-4 py-2 text-sm font-semibold text-white sm:px-6">Confirm your email address so invoices and alerts reach you. <Link href="/account" className="underline">Send the confirmation email</Link></div> : null}
+        {ctx.user.verified === false && !ctx.impersonating ? <div className="no-print bg-zinc-900 px-4 py-2 text-sm font-semibold text-white sm:px-6">Confirm your email address so invoices and alerts reach you. <Link href="/account" className="bk-pill">Send the confirmation email</Link></div> : null}
         {b.status === "trial" && isOperational(b) ? (
           <div className="no-print bg-blue-600 px-4 py-2 sm:px-6 text-sm font-semibold text-white">
-            {left} day{left === 1 ? "" : "s"} left in your free trial. {atLeast(ctx, "owner") ? <Link href="/portal/billing" className="underline">Choose a package</Link> : null}
+            {left} day{left === 1 ? "" : "s"} left in your free trial. {atLeast(ctx, "owner") ? <Link href="/portal/billing" className="bk-pill">Choose a package</Link> : null}
           </div>
         ) : null}
-        {b.status === "past_due" ? <div className="no-print bg-amber-100 px-4 py-2 sm:px-6 text-sm font-semibold text-amber-900">An invoice is due. <Link href="/portal/billing" className="underline">Pay now</Link> to keep your account active.</div> : null}
-        {!isOperational(b) ? <div className="no-print bg-red-100 px-4 py-2 sm:px-6 text-sm font-semibold text-red-900">This account is paused. Online booking is off until the subscription is paid. <Link href="/portal/billing" className="underline">Go to billing</Link></div> : null}
+        {b.status === "past_due" ? <div className="no-print bg-amber-100 px-4 py-2 sm:px-6 text-sm font-semibold text-amber-900">An invoice is due. <Link href="/portal/billing" className="bk-pill">Pay now</Link> to keep your account active.</div> : null}
+        {!isOperational(b) ? <div className="no-print bg-red-100 px-4 py-2 sm:px-6 text-sm font-semibold text-red-900">This account is paused. Online booking is off until the subscription is paid. <Link href="/portal/billing" className="bk-pill">Go to billing</Link></div> : null}
         <main id="content" className="mx-auto max-w-7xl p-4 sm:p-6">{children}</main>
         <footer className="no-print bk-muted mx-auto flex max-w-7xl flex-wrap justify-between gap-2 px-4 pb-8 text-xs sm:px-6">
           <span>&copy; {new Date().getFullYear()} BookItLah. All rights reserved.</span>

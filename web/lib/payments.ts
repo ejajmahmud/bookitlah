@@ -2,6 +2,7 @@ import { q, q1, tx, type Queryable } from "@/lib/db";
 import { confirmBooking, nextNumber } from "@/lib/booking";
 import { emit } from "@/lib/events";
 import { sendEmail } from "@/lib/notify";
+import { notifyRefundDue } from "@/lib/notifications";
 import { commissionTerms } from "@/lib/plans";
 import { appUrl, escapeHtml, fmtDate, fmtTime, hmacHex, myNow, rm, safeEqual, unseal } from "@/lib/util";
 
@@ -16,6 +17,13 @@ export function outletKeys(outlet: any): GatewayKeys | null {
   if (!outlet?.gateway_active) return null;
   const apiKey = unseal(outlet.hitpay_key_enc);
   const salt = unseal(outlet.hitpay_salt_enc);
+  return apiKey && salt ? { apiKey, salt } : null;
+}
+
+/** Keys for payments already in flight: settling, syncing and refunding must still work after online payment is switched off. */
+export function outletKeysStored(outlet: any): GatewayKeys | null {
+  const apiKey = unseal(outlet?.hitpay_key_enc);
+  const salt = unseal(outlet?.hitpay_salt_enc);
   return apiKey && salt ? { apiKey, salt } : null;
 }
 
@@ -161,15 +169,21 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
   const result = await tx(async (db) => {
     const pay = (
       await db.query<any>(
-        "UPDATE payments SET status = 'paid', paid_at = now(), provider_payment_id = $2, method = CASE WHEN $3 <> '' THEN $3 ELSE method END WHERE id = $1 AND status = 'pending' RETURNING *",
+        "UPDATE payments SET status = 'paid', paid_at = now(), provider_payment_id = $2, method = CASE WHEN $3 <> '' THEN $3 ELSE method END WHERE id = $1 AND status IN ('pending','failed') RETURNING *",
         [paymentId, providerPaymentId, method]
       )
     )[0];
     if (!pay) return null;
 
     if (pay.purpose === "subscription") {
-      const inv = (await db.query<any>("UPDATE sub_invoices SET status = 'paid', paid_at = now() WHERE id = $1 RETURNING *", [pay.sub_invoice_id]))[0];
-      if (inv && inv.plan !== "exit") {
+      // Only an open invoice for exactly this amount can be settled. A payment link made before a plan change, or for
+      // an invoice since voided, must not buy the new terms: it is flagged for refund instead.
+      const inv = (await db.query<any>("UPDATE sub_invoices SET status = 'paid', paid_at = now() WHERE id = $1 AND status = 'due' AND total_cents = $2 RETURNING *", [pay.sub_invoice_id, pay.amount_cents]))[0];
+      if (!inv) {
+        await db.query("UPDATE payments SET status = 'refund_due' WHERE id = $1", [pay.id]);
+        return { pay, booking: null, invoice: null, conflict: false, mismatch: true };
+      }
+      if (inv.plan !== "exit") {
         await db.query(
           "UPDATE businesses SET status = 'active', current_period_end = GREATEST(COALESCE(current_period_end, now()), $2::timestamptz) WHERE id = $1",
           [inv.business_id, new Date(`${inv.period_end}T16:00:00Z`)]
@@ -178,10 +192,14 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
       return { pay, booking: null, invoice: null, conflict: false };
     }
 
-    let booking = (await db.query<any>("SELECT * FROM bookings WHERE id = $1", [pay.booking_id]))[0];
+    // Lock the booking so a hold expiring at this moment cannot slip between the check and the confirmation.
+    let booking = (await db.query<any>("SELECT * FROM bookings WHERE id = $1 FOR UPDATE", [pay.booking_id]))[0];
     if (!booking) return { pay, booking: null, invoice: null, conflict: false };
     let conflict = false;
-    if (booking.status === "expired" || booking.status === "cancelled") {
+    if (booking.status === "cancelled" || booking.status === "no_show") {
+      // Cancelled before the money arrived: do not bring it back, return the money.
+      conflict = true;
+    } else if (booking.status === "expired") {
       // The hold ran out before the money arrived. Take the slot back if it is still free.
       const need: number[] = [];
       for (let m = booking.start_min; m < booking.end_min; m += 15) need.push(m);
@@ -190,6 +208,7 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
       else {
         for (const m of need) await db.query("INSERT INTO booking_slots (resource_id, date, slot_min, booking_id) VALUES ($1,$2,$3,$4)", [booking.resource_id, booking.date, m, booking.id]);
         await db.query("UPDATE bookings SET status = 'expired', cancelled_at = NULL WHERE id = $1", [booking.id]);
+        if (booking.promo_code) await db.query("UPDATE promo_codes SET used = used + 1 WHERE outlet_id = $1 AND code = $2", [booking.outlet_id, booking.promo_code]);
       }
     }
     if (conflict) {
@@ -223,8 +242,8 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
 /** Ask HitPay whether a pending payment has gone through. Used when the customer returns before the webhook lands. */
 export async function syncPayment(paymentId: string) {
   const pay = await q1<any>("SELECT * FROM payments WHERE id = $1", [paymentId]);
-  if (!pay || pay.status !== "pending" || !pay.provider_ref) return pay;
-  const keys = pay.purpose === "subscription" ? platformKeys() : outletKeys(await q1("SELECT * FROM outlets WHERE id = $1", [pay.outlet_id]));
+  if (!pay || !['pending', 'failed'].includes(pay.status) || !pay.provider_ref) return pay;
+  const keys = pay.purpose === "subscription" ? platformKeys() : outletKeysStored(await q1("SELECT * FROM outlets WHERE id = $1", [pay.outlet_id]));
   if (!keys) return pay;
   try {
     const data = await hitpay(keys, `/payment-requests/${pay.provider_ref}`);
@@ -240,26 +259,28 @@ export async function syncPayment(paymentId: string) {
 
 /** Send an online payment back to the customer through the outlet's gateway. */
 export async function refundPayment(paymentId: string) {
-  const pay = await q1<any>("SELECT * FROM payments WHERE id = $1", [paymentId]);
-  if (!pay || !["paid", "refund_due"].includes(pay.status)) return false;
-  const outlet = await q1<any>("SELECT * FROM outlets WHERE id = $1", [pay.outlet_id]);
-  const keys = outletKeys(outlet);
-  if (!keys || !pay.provider_payment_id) {
+  // Claim the payment first, so a double click or two staff at once cannot refund it twice.
+  const pay = await q1<any>("UPDATE payments p SET status = 'refunding' FROM payments old WHERE p.id = $1 AND old.id = p.id AND p.status IN ('paid','refund_due') RETURNING p.*, old.status AS was", [paymentId]);
+  if (!pay) return false;
+  const waiting = async () => {
     await q("UPDATE payments SET status = 'refund_due' WHERE id = $1", [pay.id]);
+    if (pay.was === "paid") await notifyRefundDue(pay.business_id, pay.outlet_id, pay.amount_cents);
     return false;
-  }
+  };
+  const keys = outletKeysStored(await q1<any>("SELECT * FROM outlets WHERE id = $1", [pay.outlet_id]));
+  if (!keys || !pay.provider_payment_id) return waiting();
   try {
     await hitpay(keys, "/refund", { method: "POST", body: { payment_id: pay.provider_payment_id, amount: (pay.amount_cents / 100).toFixed(2) } });
-    await tx(async (db) => {
-      await db.query("UPDATE payments SET status = 'refunded' WHERE id = $1", [pay.id]);
-      await db.query("DELETE FROM commissions WHERE payment_id = $1", [pay.id]);
-      if (pay.booking_id) await db.query("UPDATE bookings SET paid_cents = GREATEST(0, paid_cents - $2) WHERE id = $1", [pay.booking_id, pay.amount_cents]);
-    });
-    return true;
   } catch {
-    await q("UPDATE payments SET status = 'refund_due' WHERE id = $1", [pay.id]);
-    return false;
+    return waiting();
   }
+  await tx(async (db) => {
+    await db.query("UPDATE payments SET status = 'refunded' WHERE id = $1", [pay.id]);
+    // Commission already invoiced stays on that invoice; only unbilled commission is removed.
+    await db.query("DELETE FROM commissions WHERE payment_id = $1 AND sub_invoice_id IS NULL", [pay.id]);
+    if (pay.booking_id) await db.query("UPDATE bookings SET paid_cents = GREATEST(0, paid_cents - $2) WHERE id = $1", [pay.booking_id, pay.amount_cents]);
+  });
+  return true;
 }
 
 /** Start checkout for a subscription invoice, paid to Zylax. */

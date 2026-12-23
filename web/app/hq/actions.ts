@@ -1,6 +1,6 @@
 "use server";
 
-import { changePlan, raiseInvoice } from "@/lib/billing";
+import { dropPlanFees, raiseInvoice } from "@/lib/billing";
 import { q, q1 } from "@/lib/db";
 import { back, int, str } from "@/lib/form";
 import { enrolLaunch, leaveLaunch, setSetting, waiveExitFee } from "@/lib/launch";
@@ -45,7 +45,7 @@ export async function updateBusinessAction(fd: FormData) {
       back(here, { ok: `${b.name} left the founding venue offer and is on a 14-day ${plan} trial.` });
     }
     if (!["starter", "pro", "multi"].includes(plan)) back(here, { err: "Choose a package." });
-    await changePlan(id, plan, str(fd, "cycle") === "yearly" ? "yearly" : "monthly");
+    await q("UPDATE businesses SET plan = $2, billing_cycle = $3, pending_plan = NULL, pending_cycle = NULL WHERE id = $1", [id, plan, plan === "multi" ? "monthly" : str(fd, "cycle") === "yearly" ? "yearly" : "monthly"]);
     const custom = str(fd, "custom", 12);
     await q("UPDATE businesses SET extra_outlets = $2, custom_price_cents = $3 WHERE id = $1", [id, Math.max(0, int(fd, "extra", 0)), custom ? toCents(custom) : null]);
     await audit({ user }, "hq.plan", `${plan}, extra outlets ${int(fd, "extra", 0)}, custom price ${custom || "none"}`, id);
@@ -54,7 +54,7 @@ export async function updateBusinessAction(fd: FormData) {
   if (op === "extend") {
     const days = Math.max(1, Math.min(90, int(fd, "days", 14)));
     await q("UPDATE businesses SET status = 'trial', trial_ends_at = GREATEST(COALESCE(trial_ends_at, now()), now()) + ($2 || ' days')::interval WHERE id = $1", [id, String(days)]);
-    await q("UPDATE sub_invoices SET status = 'void' WHERE business_id = $1 AND status = 'due'", [id]);
+    await dropPlanFees(id);
     await audit({ user }, "hq.trial_extended", `${days} days`, id);
     back(here, { ok: `Trial extended by ${days} days.` });
   }

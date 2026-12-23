@@ -1,16 +1,18 @@
 "use server";
 
+import { rateLimit } from "@/lib/accounts";
 import { askAssistant } from "@/lib/ai";
-import { changePlan, raiseInvoice, runBilling } from "@/lib/billing";
+import { changePlan, dropPlanFees, raiseInvoice, runBilling } from "@/lib/billing";
 import { exitLaunchEarly, leaveLaunch } from "@/lib/launch";
 import { q, q1, tx } from "@/lib/db";
 import { back, bool, int, str } from "@/lib/form";
+import { safeWebhookUrl } from "@/lib/events";
 import { sendCampaign } from "@/lib/messages";
 import { startSubscriptionPayment, testKeys } from "@/lib/payments";
 import { createOutlet, CATEGORIES, type Category } from "@/lib/onboarding";
 import { outletLimit, type PlanId } from "@/lib/plans";
 import { audit, portalCtx } from "@/lib/session";
-import { normPhone, parseHhmm, randomToken, seal, sha256, toCents } from "@/lib/util";
+import { myNow, normPhone, parseHhmm, randomToken, seal, sha256, toCents } from "@/lib/util";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
@@ -62,8 +64,8 @@ export async function useCreditAction(fd: FormData) {
   const ctx = await portalCtx();
   const row = await q1<any>(
     `UPDATE customer_passes cp SET credits_left = credits_left - 1 FROM customers c
-     WHERE cp.id = $1 AND c.id = cp.customer_id AND c.business_id = $2 AND cp.credits_left > 0 AND cp.expires_at >= to_char(now(), 'YYYY-MM-DD') RETURNING cp.credits_left`,
-    [str(fd, "id", 60), ctx.business.id]
+     WHERE cp.id = $1 AND c.id = cp.customer_id AND c.business_id = $2 AND cp.credits_left > 0 AND cp.expires_at >= $3 RETURNING cp.credits_left`,
+    [str(fd, "id", 60), ctx.business.id, myNow().date]
   );
   back("/portal/growth", row ? { ok: `One credit used. ${row.credits_left} left.` } : { err: "That package has no credits left or has expired." });
 }
@@ -88,6 +90,7 @@ export async function askAction(fd: FormData) {
   const ctx = await portalCtx({ minRole: "manager", feature: "ai" });
   const question = str(fd, "q", 1000);
   if (question.length < 3) back("/portal/ai", { err: "Type a question first." });
+  if (!(await rateLimit(`ai:${ctx.business.id}`, 40, 3600))) back("/portal/ai", { err: "That is a lot of questions in one hour. Try again a little later." });
   const { answer } = await askAssistant(ctx.business, ctx.outlets, question);
   (await cookies()).set("bkl_ai", JSON.stringify({ q: question, a: answer.slice(0, 3000) }), { path: "/portal/ai", maxAge: 600, httpOnly: true, sameSite: "lax" });
   redirect("/portal/ai");
@@ -128,11 +131,7 @@ export async function revokeKeyAction(fd: FormData) {
 export async function addWebhookAction(fd: FormData) {
   const ctx = await portalCtx({ minRole: "owner", feature: "api" });
   const url = str(fd, "url", 300);
-  let ok = false;
-  try {
-    const u = new URL(url);
-    ok = u.protocol === "https:" && !/^(localhost|127\.|10\.|192\.168\.|169\.254\.|\[)/.test(u.hostname) && u.hostname.includes(".");
-  } catch {}
+  const ok = await safeWebhookUrl(url);
   if (!ok) back("/portal/developers", { err: "Enter a public https address." });
   await q("INSERT INTO webhook_endpoints (business_id, url, secret) VALUES ($1,$2,$3)", [ctx.business.id, url, `whsec_${randomToken(20)}`]);
   back("/portal/developers", { ok: "Webhook added." });
@@ -185,9 +184,8 @@ export async function uploadPhotoAction(fd: FormData) {
   const mime = sniffImage(bytes);
   if (!mime) back("/portal/settings", { err: "Use a JPEG, PNG or WebP photo." });
   const row = await q1<any>("INSERT INTO files (business_id, mime, bytes, size) VALUES ($1,$2,$3,$4) RETURNING id", [ctx.business.id, mime, bytes, bytes.length]);
-  const old = /^\/api\/files\/([a-f0-9-]+)$/.exec(ctx.outlet.cover_image ?? "");
   await q("UPDATE outlets SET cover_image = $2 WHERE id = $1", [ctx.outlet.id, `/api/files/${row.id}`]);
-  if (old) await q("DELETE FROM files WHERE id = $1 AND business_id = $2", [old[1], ctx.business.id]);
+  await q("DELETE FROM files f WHERE f.business_id = $1 AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.business_id = $1 AND o.cover_image = '/api/files/' || f.id)", [ctx.business.id]);
   await audit(ctx, "outlet.photo");
   back("/portal/settings", { ok: "Photo updated." });
 }
@@ -236,9 +234,9 @@ export async function changePlanAction(fd: FormData) {
     await audit(ctx, "launch.left_early", `moved to ${plan} ${cycle}`);
     back("/portal/billing", { ok: "You are now on a paid package with the 2% rate. Your first invoice is ready below." });
   }
-  await changePlan(ctx.business.id, plan, cycle);
-  await audit(ctx, "plan.changed", `${plan} ${cycle}`);
-  back("/portal/billing", { ok: "Package updated." });
+  const how = await changePlan(ctx.business.id, plan, cycle);
+  await audit(ctx, "plan.changed", `${plan} ${cycle} (${how})`);
+  back("/portal/billing", { ok: how === "next_period" ? "Noted. The change applies from your next invoice; you keep your current package until then." : how === "upgrade_invoiced" ? "Package upgraded. An invoice for the difference over the rest of this period is ready below." : "Package updated." });
 }
 
 export async function nextPlanAction(fd: FormData) {
@@ -270,8 +268,10 @@ export async function cancelSubscriptionAction() {
     await audit(ctx, "launch.exit_early", out ? `${out.months} months left, exit fee ${out.fee} sen, invoice ${out.invoice.number}` : "");
     back("/portal/billing", { ok: out && out.invoice.total_cents > 0 ? `Your agreement is ended. Invoice ${out.invoice.number} covers the early exit fee for ${out.months} month${out.months === 1 ? "" : "s"} and any commission due. If you are leaving because of a fault in BookItLah, contact us and we will review the fee.` : "Your agreement is ended." });
   }
-  await q("UPDATE businesses SET status = 'cancelled' WHERE id = $1", [ctx.business.id]);
-  await q("UPDATE sub_invoices SET status = 'void' WHERE business_id = $1 AND status = 'due'", [ctx.business.id]);
+  if (ctx.business.status === "cancelled") back("/portal/billing", { ok: "Your subscription is already cancelled." });
+  await q("UPDATE businesses SET status = 'cancelled', pending_plan = NULL, pending_cycle = NULL WHERE id = $1", [ctx.business.id]);
+  // The subscription fee is dropped, but commission already earned and an early exit fee stay payable.
+  await dropPlanFees(ctx.business.id);
   await audit(ctx, "subscription.cancelled");
   back("/portal/billing", { ok: "Your subscription is cancelled. Your data is kept, and you can restart anytime." });
 }

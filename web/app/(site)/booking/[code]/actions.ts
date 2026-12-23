@@ -2,12 +2,15 @@
 
 import { rateLimit } from "@/lib/accounts";
 import { q, q1 } from "@/lib/db";
-import { cancelBooking, canCustomerCancel, getBookingByCode } from "@/lib/booking";
+import { BookingError, cancelBooking, canCustomerCancel, getBookingByCode, rescheduleBooking } from "@/lib/booking";
+import { customerCancel } from "@/lib/cancel";
 import { emit } from "@/lib/events";
 import { back, int, str } from "@/lib/form";
-import { notifyVenue, offerWaitlist, sendCancellation } from "@/lib/messages";
+import { notifyVenue, offerWaitlist, sendCancellation, sendMoved } from "@/lib/messages";
 import { refundPayment, startBookingPayment } from "@/lib/payments";
+import { canCustomerMove, farEnough, moveRefusalText, MAX_CUSTOMER_MOVES } from "@/lib/selfservice";
 import { clientIp } from "@/lib/session";
+import { fmtDate, fmtTime, isDate } from "@/lib/util";
 import { redirect } from "next/navigation";
 
 export async function payNowAction(fd: FormData) {
@@ -33,15 +36,7 @@ export async function cancelAction(fd: FormData) {
   const here = `/booking/${b.code}`;
   if (!(await rateLimit(`cancel:${await clientIp()}`, 10, 3600))) back(here, { err: "Please try again later." });
   if (!canCustomerCancel(b)) back(here, { err: `Online cancellation closes ${b.cancel_hours} hours before the slot. Please contact the venue.` });
-  const done = await cancelBooking(b.id);
-  if (done) {
-    const pays = await q<any>("SELECT id FROM payments WHERE booking_id = $1 AND status = 'paid' AND online", [b.id]);
-    for (const p of pays) await refundPayment(p.id).catch(() => {});
-    await sendCancellation(b.id).catch(() => {});
-    await notifyVenue(b.id, "cancelled").catch(() => {});
-    await offerWaitlist(b.outlet_id, b.date, b.start_min, b.end_min).catch(() => {});
-    await emit(b.business_id, "booking.cancelled", { code: b.code, date: b.date, start_min: b.start_min });
-  }
+  await customerCancel(b);
   back(here, { ok: "Your booking is cancelled. Any deposit paid online goes back to your original payment method." });
 }
 
@@ -57,4 +52,46 @@ export async function reviewAction(fd: FormData) {
     [b.outlet_id, b.id, (b.customer_name ?? "Guest").split(" ")[0], rating, str(fd, "comment", 600)]
   );
   back(here, { ok: "Thank you for your rating." });
+}
+
+const MOVE_ERRORS: Record<string, string> = {
+  SLOT_TAKEN: "That time was just taken. Please choose another one.",
+  CLOSED: "The venue is closed at that time. Please choose another one.",
+  PAST: "That time has already passed. Please choose another one.",
+  NOT_FOUND: "This booking can no longer be changed online. Please contact the venue.",
+  INVALID: "That time is not available. Please choose another one.",
+  PROMO: "That time has a different price, so it cannot be swapped here. Cancel this booking and make a new one, or contact the venue.",
+  TOO_LATE: "This booking has already been changed the maximum number of times. Contact the venue to change it again.",
+};
+
+/** The customer moves their own booking to another free time. The price stays the same. */
+export async function changeTimeAction(fd: FormData) {
+  const b = await getBookingByCode(str(fd, "code", 12));
+  if (!b) redirect("/explore");
+  const here = `/booking/${b.code}`;
+  const date = str(fd, "date", 10);
+  const picker = `${here}?change=1${isDate(date) ? `&date=${date}` : ""}`;
+  if (!(await rateLimit(`move:${await clientIp()}`, 10, 3600))) back(here, { err: "Please try again later." });
+  if (!canCustomerCancel(b)) back(here, { err: `Online changes close ${b.cancel_hours} hours before the slot. Please contact the venue.` });
+  const allowed = canCustomerMove(b);
+  if (!allowed.ok) back(here, { err: moveRefusalText(allowed.reason, b) });
+  const raw = str(fd, "start", 5);
+  const startMin = /^\d{1,4}$/.test(raw) ? Number(raw) : -1;
+  if (!isDate(date) || startMin < 0 || startMin >= 1440) back(picker, { err: "Choose a new day and time." });
+  if (date === b.date && startMin === b.start_min) back(picker, { err: "That is the time you already have." });
+  if (!farEnough(date, startMin, b.cancel_hours)) back(picker, { err: `The new time must be at least ${b.cancel_hours} hours from now.` });
+  const outlet = await q1<any>("SELECT * FROM outlets WHERE id = $1", [b.outlet_id]);
+  if (!outlet) back(here, { err: "Contact the venue to change this booking." });
+  let failed = "";
+  try {
+    await rescheduleBooking({ bookingId: b.id, outlet, date, startMin, maxMoves: MAX_CUSTOMER_MOVES, byCustomer: true });
+  } catch (err) {
+    if (!(err instanceof BookingError)) throw err;
+    failed = MOVE_ERRORS[err.code] ?? MOVE_ERRORS.INVALID;
+  }
+  if (failed) back(picker, { err: failed });
+  await sendMoved(b.id, "customer").catch(() => {});
+  await notifyVenue(b.id, "moved").catch(() => {});
+  await emit(b.business_id, "booking.moved", { code: b.code, date, start_min: startMin }).catch(() => {});
+  back(here, { ok: `Your booking is now on ${fmtDate(date)} at ${fmtTime(startMin)}. The price is the same.` });
 }

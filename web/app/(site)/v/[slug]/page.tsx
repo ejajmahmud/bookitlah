@@ -12,6 +12,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { bookAction, waitlistAction } from "./actions";
+import { VenueJsonLd } from "./json-ld";
 
 export const dynamic = "force-dynamic";
 
@@ -46,9 +47,11 @@ export default async function VenuePage({ params, searchParams }: Props) {
   const href = (over: Record<string, string>) => `/v/${slug}?${new URLSearchParams({ service: service?.id ?? "", date, ...over })}#book`;
   const exampleDeposit = service ? depositFor(outlet, slots[0]?.cents ?? service.price_cents, business) : 0;
   const growth = hasFeature(business, "growth");
+  const hasPromo = !!(await q1("SELECT 1 AS x FROM promo_codes WHERE outlet_id = $1 AND active LIMIT 1", [outlet.id]));
 
   return (
     <main>
+      <VenueJsonLd venue={venue} />
       <section className="relative bg-zinc-950">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {outlet.cover_image ? <img src={outlet.cover_image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-45" /> : null}
@@ -59,8 +62,8 @@ export default async function VenuePage({ params, searchParams }: Props) {
           <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-200">
             {venue.rating ? <span>★ {venue.rating} ({venue.reviewCount} {t("reviews").toLowerCase()})</span> : null}
             <span>{outlet.address || outlet.area}</span>
-            <a href={mapsUrl(outlet)} target="_blank" rel="noopener noreferrer" className="font-semibold text-white underline underline-offset-4">{t("directions")}</a>
-            {outlet.phone ? <a href={`tel:${outlet.phone}`} className="font-semibold text-white underline underline-offset-4">{outlet.phone}</a> : null}
+            <a href={mapsUrl(outlet)} target="_blank" rel="noopener noreferrer" className="font-semibold text-white bk-pill">{t("directions")}</a>
+            {outlet.phone ? <a href={`tel:${outlet.phone}`} className="font-semibold text-white bk-pill">{outlet.phone}</a> : null}
           </p>
         </div>
       </section>
@@ -141,6 +144,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
                       <Field label={t("mobile")}><input className="bk-input" name="phone" type="tel" required autoComplete="tel" placeholder="012-345 6789" defaultValue={me?.phone ?? ""} /></Field>
                       <Field label={t("email")} hint={t("email_hint")} className="sm:col-span-2"><input className="bk-input" name="email" type="email" required autoComplete="email" defaultValue={me?.email ?? ""} /></Field>
                       <Field label={t("notes")} className="sm:col-span-2"><input className="bk-input" name="notes" maxLength={300} /></Field>
+                      {hasPromo ? <Field label="Promo code" hint="Optional. The discount shows on your ticket."><input className="bk-input uppercase" name="promo" maxLength={20} autoComplete="off" autoCapitalize="characters" spellCheck={false} /></Field> : null}
                     </div>
                     <div className="mt-6 rounded-xl bg-zinc-50 p-4 text-sm text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
                       {exampleDeposit > 0 ? (

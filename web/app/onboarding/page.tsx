@@ -25,6 +25,7 @@ async function createAction(fd: FormData) {
   if (name.length < 2) back(here, { err: "Enter your business name." });
   if (!(category in CATEGORIES)) back(here, { err: "Choose what kind of venue you run." });
   if (launch) {
+    if (!user.verified) back(here, { err: "Confirm your email address first, using the link we emailed you. You can send it again from My account." });
     if (signer.length < 3) back(here, { err: "Type your full name to accept the agreement." });
     if (!bool(fd, "agree")) back(here, { err: "Tick the box to accept the Founding Venue Agreement." });
     const state = await launchState();
@@ -61,7 +62,7 @@ export default async function Onboarding({ searchParams }: { searchParams: Searc
       <h1 className="bk-h1 mt-8">{launch ? "Claim your founding place" : "Set up your venue"}</h1>
       <p className="bk-muted mt-1 text-sm">{launch ? "The Pro package free for 12 months under a one-year agreement. You pay 5% only on bookings your customers pay for online." : `This takes about a minute. You can change everything later. No payment is needed for the ${TRIAL_DAYS}-day trial.`}</p>
       <div className="mt-6"><Notice err={p.err ?? (p.offer === "launch" && !launch ? "The open founding places are taken for now. You can start a free trial below, or contact us to join the waiting list." : undefined)} /></div>
-      {!launch && state.open && state.totalLeft > 0 ? <p className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">Founding venue places are open: Pro free for 12 months, 5% on online bookings, one-year agreement. <Link className="font-bold underline" href="/onboarding?offer=launch">Take that offer instead</Link>.</p> : null}
+      {!launch && state.open && state.totalLeft > 0 ? <p className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">Founding venue places are open: Pro free for 12 months, 5% on online bookings, one-year agreement. <Link className="bk-pill" href="/onboarding?offer=launch">Take that offer instead</Link>.</p> : null}
       <form action={createAction} className="bk-card space-y-5">
         <input type="hidden" name="offer" value={launch ? "launch" : ""} />
         <Field label="Business name"><input className="bk-input" name="name" required minLength={2} maxLength={80} placeholder="Arena Futsal Cheras" /></Field>

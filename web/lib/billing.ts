@@ -3,11 +3,13 @@ import { nextNumber } from "@/lib/booking";
 import { GRACE_DAYS, planPriceCents, TRIAL_DAYS, type PlanId } from "@/lib/plans";
 import { addDays, myNow } from "@/lib/util";
 
-function periodEnd(start: string, cycle: string) {
-  const d = new Date(`${start}T00:00:00Z`);
-  if (cycle === "yearly") d.setUTCFullYear(d.getUTCFullYear() + 1);
-  else d.setUTCMonth(d.getUTCMonth() + 1);
-  return d.toISOString().slice(0, 10);
+/** One month or one year after a date. The day is clamped, so 31 January plus a month is 28 February, not 3 March. */
+export function periodEnd(start: string, cycle: string) {
+  const [y, m, d] = start.split("-").map(Number);
+  const ty = cycle === "yearly" ? y + 1 : m === 12 ? y + 1 : y;
+  const tm = cycle === "yearly" ? m : m === 12 ? 1 : m + 1;
+  const last = new Date(Date.UTC(ty, tm, 0)).getUTCDate();
+  return `${ty}-${String(tm).padStart(2, "0")}-${String(Math.min(d, last)).padStart(2, "0")}`;
 }
 
 export function trialEnd() {
@@ -50,7 +52,11 @@ export async function runBilling() {
         OR (status = 'active' AND plan <> 'launch' AND current_period_end IS NOT NULL AND current_period_end <= now())`
   );
   for (const b of due) {
-    await raiseInvoice(b);
+    let biz = b;
+    if (b.pending_plan || b.pending_cycle) {
+      biz = (await q1<any>("UPDATE businesses SET plan = COALESCE(pending_plan, plan), billing_cycle = COALESCE(pending_cycle, billing_cycle), pending_plan = NULL, pending_cycle = NULL WHERE id = $1 RETURNING *", [b.id]))!;
+    }
+    await raiseInvoice(biz);
     await q("UPDATE businesses SET status = 'past_due' WHERE id = $1", [b.id]);
   }
   // Launch offer venues pay no subscription: each month they are invoiced for the commission of earlier months.
@@ -71,18 +77,68 @@ export async function runBilling() {
   return { raised: due.length + owing.length, suspended: late.length };
 }
 
-export async function changePlan(businessId: string, plan: PlanId, cycle: "monthly" | "yearly") {
-  await q("UPDATE businesses SET plan = $2, billing_cycle = $3 WHERE id = $1", [businessId, plan, plan === "multi" ? "monthly" : cycle]);
-  // An unpaid invoice follows the new plan.
+/**
+ * Remove the subscription fee from open invoices when a subscription is cancelled or a trial is extended.
+ * Commission already earned and early exit fees stay payable: only an invoice with nothing left on it is voided.
+ */
+export async function dropPlanFees(businessId: string) {
+  await q("UPDATE sub_invoices SET plan_cents = 0, total_cents = commission_cents, checkout_url = '' WHERE business_id = $1 AND status = 'due' AND plan <> 'exit'", [businessId]);
+  await q("UPDATE sub_invoices SET status = 'void' WHERE business_id = $1 AND status = 'due' AND total_cents = 0", [businessId]);
+  await q("UPDATE payments SET status = 'failed' WHERE business_id = $1 AND purpose = 'subscription' AND status = 'pending'", [businessId]);
+}
+
+function monthlyEquivalent(b: any) {
+  const cents = planPriceCents(b);
+  return b.billing_cycle === "yearly" ? cents / 12 : cents;
+}
+
+/**
+ * Change package. What happens depends on where the business is in its billing:
+ * - not in a paid period (trial, overdue, paused): the new package applies now and any open invoice follows it;
+ * - in a paid period, moving up: it applies now and the difference for the rest of the period is invoiced;
+ * - in a paid period, moving down or changing how often they pay: it applies from the next invoice.
+ */
+export async function changePlan(businessId: string, plan: PlanId, cycle: "monthly" | "yearly"): Promise<"now" | "upgrade_invoiced" | "next_period"> {
   const b = await q1<any>("SELECT * FROM businesses WHERE id = $1", [businessId]);
-  const open = await q1<any>("SELECT * FROM sub_invoices WHERE business_id = $1 AND status = 'due'", [businessId]);
-  if (b && open) {
-    const cents = planPriceCents(b);
-    await q("UPDATE sub_invoices SET plan = $2, plan_cents = $3, total_cents = $3 + commission_cents, period_end = $4, checkout_url = '' WHERE id = $1", [
-      open.id,
-      plan,
-      cents,
-      periodEnd(open.period_start, b.billing_cycle),
-    ]);
+  if (!b) return "now";
+  const newCycle = plan === "multi" ? "monthly" : cycle;
+  // Checkout links made for the old terms must not settle anything.
+  await q("UPDATE payments SET status = 'failed' WHERE business_id = $1 AND purpose = 'subscription' AND status = 'pending'", [businessId]);
+  const inPaidPeriod = b.status === "active" && b.plan !== "launch" && b.current_period_end && new Date(b.current_period_end).getTime() > Date.now();
+
+  if (!inPaidPeriod) {
+    await q("UPDATE businesses SET plan = $2, billing_cycle = $3, pending_plan = NULL, pending_cycle = NULL, custom_price_cents = NULL WHERE id = $1", [businessId, plan, newCycle]);
+    const now = (await q1<any>("SELECT * FROM businesses WHERE id = $1", [businessId]))!;
+    const open = await q1<any>("SELECT * FROM sub_invoices WHERE business_id = $1 AND status = 'due' AND plan NOT IN ('exit','upgrade') AND plan_cents > 0", [businessId]);
+    if (open) {
+      const cents = planPriceCents(now);
+      await q("UPDATE sub_invoices SET plan = $2, plan_cents = $3, total_cents = $3 + commission_cents, period_end = $4, checkout_url = '' WHERE id = $1", [open.id, plan, cents, periodEnd(open.period_start, now.billing_cycle)]);
+    }
+    return "now";
   }
+
+  const target = { ...b, plan, billing_cycle: b.billing_cycle, custom_price_cents: null };
+  const up = monthlyEquivalent(target) > monthlyEquivalent(b);
+  if (!up) {
+    await q("UPDATE businesses SET pending_plan = $2, pending_cycle = $3 WHERE id = $1", [businessId, plan, newCycle]);
+    return "next_period";
+  }
+  // Moving up mid-period: charge the difference for the time left, on the current billing rhythm.
+  const today = myNow().date;
+  const end = new Date(b.current_period_end);
+  const total = b.billing_cycle === "yearly" ? 365 : 30;
+  const left = Math.max(0, Math.min(total, Math.ceil((end.getTime() - Date.now()) / 86_400_000)));
+  const charge = Math.round(((planPriceCents(target) - planPriceCents(b)) * left) / total);
+  await tx(async (db) => {
+    await db.query("UPDATE businesses SET plan = $2, custom_price_cents = NULL, pending_plan = NULL, pending_cycle = $3 WHERE id = $1", [businessId, plan, newCycle === b.billing_cycle ? null : newCycle]);
+    if (charge > 0) {
+      const seq = await nextNumber(db, "subinv");
+      await db.query(
+        "INSERT INTO sub_invoices (number, business_id, period_start, period_end, plan, plan_cents, total_cents, due_date) VALUES ($1,$2,$3,$4,'upgrade',$5,$5,$6)",
+        [`BKL-${today.slice(0, 7).replace("-", "")}-${String(seq).padStart(5, "0")}`, businessId, today, new Date(end.getTime() + 8 * 3600_000).toISOString().slice(0, 10), charge, addDays(today, GRACE_DAYS)]
+      );
+      await db.query("UPDATE businesses SET status = 'past_due' WHERE id = $1", [businessId]);
+    }
+  });
+  return charge > 0 ? "upgrade_invoiced" : "now";
 }

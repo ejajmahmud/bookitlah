@@ -49,12 +49,12 @@ export default async function Overview({ searchParams }: { searchParams: Search 
       <Notice ok={p.ok} err={p.err ?? (p.denied ? "Your role does not have access to that page." : undefined)} />
       {ctx.business.plan === "launch" && !ctx.outlet.gateway_active ? (
         <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-          Your booking page is not open yet. Founding venues take payment online, so <Link href="/portal/settings" className="font-bold underline">connect your HitPay account</Link> to start taking bookings.
+          Your booking page is not open yet. Founding venues take payment online, so <Link href="/portal/settings" className="bk-pill">connect your HitPay account</Link> to start taking bookings.
         </div>
       ) : null}
       {setup.refunds_due > 0 && atLeast(ctx, "manager") ? (
         <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
-          {setup.refunds_due} refund{setup.refunds_due === 1 ? " is" : "s are"} waiting to be sent to customers. <Link href="/portal/refunds" className="font-bold underline">Review refunds</Link>
+          {setup.refunds_due} refund{setup.refunds_due === 1 ? " is" : "s are"} waiting to be sent to customers. <Link href="/portal/refunds" className="bk-pill">Review refunds</Link>
         </div>
       ) : null}
       {left.length && atLeast(ctx, "manager") ? (

@@ -18,7 +18,7 @@ export default async function Customers({ searchParams }: { searchParams: Search
   const rows = await q<any>(
     `SELECT c.*, (SELECT COUNT(*)::int FROM bookings b WHERE b.customer_id = c.id AND b.status IN ('confirmed','checked_in','completed')) AS visits,
             (SELECT COALESCE(SUM(paid_cents),0)::int FROM bookings b WHERE b.customer_id = c.id) + (SELECT COALESCE(SUM(total_cents),0)::int FROM orders o WHERE o.customer_id = c.id AND o.booking_id IS NULL) AS spent,
-            (SELECT COALESCE(SUM(credits_left),0)::int FROM customer_passes cp WHERE cp.customer_id = c.id AND cp.expires_at >= to_char(now(), 'YYYY-MM-DD')) AS credits
+            (SELECT COALESCE(SUM(credits_left),0)::int FROM customer_passes cp WHERE cp.customer_id = c.id AND cp.expires_at >= to_char(now() AT TIME ZONE 'Asia/Kuala_Lumpur', 'YYYY-MM-DD')) AS credits
      FROM customers c WHERE ${where} ORDER BY c.last_visit_at DESC NULLS LAST, c.created_at DESC LIMIT 200`,
     params
   );
@@ -37,7 +37,7 @@ export default async function Customers({ searchParams }: { searchParams: Search
                 <tbody>
                   {rows.map((c) => (
                     <tr key={c.id}>
-                      <td className="font-semibold">{c.name}{c.notes ? <div className="bk-muted text-xs font-normal">{c.notes}</div> : null}</td>
+                      <td className="font-semibold"><Link className="bk-link" href={`/portal/customers/${c.id}`}>{c.name}</Link>{c.notes ? <div className="bk-muted text-xs font-normal">{c.notes}</div> : null}</td>
                       <td>{c.phone ? `+${c.phone}` : ""}<div className="bk-muted text-xs">{c.email}</div></td>
                       <td>{c.visits}</td><td>{rm(c.spent)}</td><td>{c.credits || ""}</td>
                       <td>{c.last_visit_at ? new Date(c.last_visit_at).toLocaleDateString("en-MY", { timeZone: "Asia/Kuala_Lumpur" }) : "Never"}</td>
