@@ -5,7 +5,7 @@ import { q } from "@/lib/db";
 import { BookingError, createBooking } from "@/lib/booking";
 import { emit } from "@/lib/events";
 import { back, int, str } from "@/lib/form";
-import { sendBookingConfirmation } from "@/lib/messages";
+import { notifyVenue, sendBookingConfirmation } from "@/lib/messages";
 import { startBookingPayment } from "@/lib/payments";
 import { getVenue } from "@/lib/public";
 import { clientIp, currentUser } from "@/lib/session";
@@ -59,6 +59,7 @@ export async function bookAction(fd: FormData) {
     redirect(url);
   }
   await sendBookingConfirmation(booking.id).catch(() => {});
+  await notifyVenue(booking.id, "booked").catch(() => {});
   await emit(booking.business_id, "booking.confirmed", { code: booking.code, date: booking.date, start_min: booking.start_min, paid_cents: 0 });
   redirect(`/booking/${booking.code}`);
 }

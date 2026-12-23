@@ -4,7 +4,7 @@ import { q } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { atLeast, portalCtx } from "@/lib/session";
 import { appUrl } from "@/lib/util";
-import { rotateFeedAction, saveGatewayAction, saveOutletAction } from "../biz-actions";
+import { rotateFeedAction, saveGatewayAction, saveOutletAction, uploadPhotoAction } from "../biz-actions";
 
 export const metadata = { title: "Settings" };
 
@@ -26,7 +26,7 @@ export default async function Settings({ searchParams }: { searchParams: Search 
             <Field label="Area"><input name="area" className="bk-input" defaultValue={o.area} /></Field>
             <Field label="Address" className="sm:col-span-2"><input name="address" className="bk-input" defaultValue={o.address} /></Field>
             <Field label="Counter phone"><input name="phone" type="tel" className="bk-input" defaultValue={o.phone} /></Field>
-            <Field label="Cover photo address" hint="An https link to your own photo."><input name="cover_image" className="bk-input" defaultValue={o.cover_image} /></Field>
+            <input type="hidden" name="cover_image" value={o.cover_image} />
             <Field label="Description" className="sm:col-span-2"><textarea name="description" rows={3} maxLength={1000} className="bk-input" defaultValue={o.description} /></Field>
             <Field label="Map latitude" hint="Optional. Without it the address is used."><input name="lat" inputMode="decimal" className="bk-input" defaultValue={o.lat ?? ""} /></Field>
             <Field label="Map longitude"><input name="lng" inputMode="decimal" className="bk-input" defaultValue={o.lng ?? ""} /></Field>
@@ -36,10 +36,19 @@ export default async function Settings({ searchParams }: { searchParams: Search 
             <Field label="Deposit value" hint="50 means 50%, or RM50 if fixed. Use 100% to take full payment."><input name="deposit_value" type="number" min={0} className="bk-input" defaultValue={o.deposit_value} /></Field>
             <Field label="Free cancellation until (hours before)"><input name="cancel_hours" type="number" min={0} max={168} className="bk-input" defaultValue={o.cancel_hours} /></Field>
             <label className="flex items-center gap-2 self-end pb-2 text-sm font-semibold"><input type="checkbox" name="published" defaultChecked={o.published} /> Published and bookable</label>
+            <label className="flex items-start gap-2 text-sm sm:col-span-2"><input type="checkbox" name="notify_email" defaultChecked={o.notify_email} className="mt-1" /><span><span className="font-semibold">Email the owner and managers</span> when a customer books or cancels online</span></label>
             <div className="sm:col-span-2"><Submit>Save</Submit></div>
           </form>
         </Card>
         <div className="space-y-5">
+          <Card title="Cover photo" sub="Shown at the top of your booking page and on your listing.">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {o.cover_image ? <img src={o.cover_image} alt="Current cover" className="mb-3 aspect-[16/9] w-full rounded-xl object-cover" /> : null}
+            <form action={uploadPhotoAction} className="flex flex-wrap items-end gap-2">
+              <Field label="Upload a photo" hint="JPEG, PNG or WebP, up to 4 MB. A wide photo works best." className="min-w-0 flex-1"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required className="bk-input" /></Field>
+              <Submit>Upload</Submit>
+            </form>
+          </Card>
           <Card title="Online deposits" sub="Deposits by DuitNow QR and FPX go straight into your own HitPay account." actions={o.gateway_active ? <Badge tone="green">Active</Badge> : <Badge tone="amber">Not activated</Badge>}>
             {owner ? (
               <>

@@ -5,7 +5,7 @@ import { q, q1 } from "@/lib/db";
 import { cancelBooking, canCustomerCancel, getBookingByCode } from "@/lib/booking";
 import { emit } from "@/lib/events";
 import { back, int, str } from "@/lib/form";
-import { offerWaitlist, sendCancellation } from "@/lib/messages";
+import { notifyVenue, offerWaitlist, sendCancellation } from "@/lib/messages";
 import { refundPayment, startBookingPayment } from "@/lib/payments";
 import { clientIp } from "@/lib/session";
 import { redirect } from "next/navigation";
@@ -38,6 +38,7 @@ export async function cancelAction(fd: FormData) {
     const pays = await q<any>("SELECT id FROM payments WHERE booking_id = $1 AND status = 'paid' AND online", [b.id]);
     for (const p of pays) await refundPayment(p.id).catch(() => {});
     await sendCancellation(b.id).catch(() => {});
+    await notifyVenue(b.id, "cancelled").catch(() => {});
     await offerWaitlist(b.outlet_id, b.date, b.start_min, b.end_min).catch(() => {});
     await emit(b.business_id, "booking.cancelled", { code: b.code, date: b.date, start_min: b.start_min });
   }

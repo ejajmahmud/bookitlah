@@ -466,4 +466,75 @@ ALTER TABLE businesses ALTER COLUMN next_plan SET DEFAULT 'pro';
 UPDATE businesses SET next_plan = 'pro' WHERE plan = 'launch'
 `,
   },
+  {
+    id: "005_saas_hardening",
+    sql: `
+ALTER TABLE users ADD COLUMN password_changed_at TIMESTAMPTZ;
+ALTER TABLE outlets ADD COLUMN notify_email BOOLEAN NOT NULL DEFAULT true;
+ALTER TABLE bookings ADD COLUMN moved_count INT NOT NULL DEFAULT 0;
+CREATE TABLE files (
+  id ${ID},
+  business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  mime TEXT NOT NULL,
+  bytes BYTEA NOT NULL,
+  size INT NOT NULL,
+  created_at ${TS}
+);
+CREATE TABLE error_log (
+  id ${ID},
+  path TEXT NOT NULL DEFAULT '',
+  message TEXT NOT NULL DEFAULT '',
+  digest TEXT NOT NULL DEFAULT '',
+  created_at ${TS}
+)
+`,
+  },
+  {
+    id: "006_promos_series_notifications_closings",
+    sql: `
+CREATE TABLE promo_codes (
+  id ${ID},
+  outlet_id TEXT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+  code TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'percent',
+  value INT NOT NULL,
+  max_uses INT,
+  used INT NOT NULL DEFAULT 0,
+  starts_on TEXT,
+  ends_on TEXT,
+  min_cents INT NOT NULL DEFAULT 0,
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at ${TS},
+  UNIQUE (outlet_id, code)
+);
+ALTER TABLE bookings ADD COLUMN promo_code TEXT NOT NULL DEFAULT '';
+ALTER TABLE bookings ADD COLUMN discount_cents INT NOT NULL DEFAULT 0;
+ALTER TABLE bookings ADD COLUMN series_id TEXT;
+CREATE INDEX bookings_series ON bookings(series_id);
+CREATE TABLE notifications (
+  id ${ID},
+  business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  outlet_id TEXT REFERENCES outlets(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL,
+  body TEXT NOT NULL DEFAULT '',
+  href TEXT NOT NULL DEFAULT '',
+  read_at TIMESTAMPTZ,
+  created_at ${TS}
+);
+CREATE INDEX notifications_business ON notifications(business_id, created_at);
+CREATE TABLE cash_closings (
+  id ${ID},
+  outlet_id TEXT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+  date TEXT NOT NULL,
+  expected_cents INT NOT NULL DEFAULT 0,
+  counted_cents INT NOT NULL DEFAULT 0,
+  float_cents INT NOT NULL DEFAULT 0,
+  note TEXT NOT NULL DEFAULT '',
+  by_name TEXT NOT NULL DEFAULT '',
+  created_at ${TS},
+  UNIQUE (outlet_id, date)
+)
+`,
+  },
 ];

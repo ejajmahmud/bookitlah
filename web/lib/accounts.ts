@@ -86,7 +86,7 @@ export async function consumeToken(token: string, kind: "verify" | "reset") {
 
 export async function setPassword(userId: string, password: string) {
   await q(
-    "UPDATE users SET password_hash = $2, failed_logins = 0, locked_until = NULL, email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1",
+    "UPDATE users SET password_hash = $2, failed_logins = 0, locked_until = NULL, password_changed_at = now(), email_verified_at = COALESCE(email_verified_at, now()) WHERE id = $1",
     [userId, hashPassword(password)]
   );
 }
@@ -102,4 +102,20 @@ export async function rateLimit(key: string, max: number, windowSeconds: number)
   if ((row?.c ?? 0) >= max) return false;
   await q("INSERT INTO rate_hits (key) VALUES ($1)", [key]);
   return true;
+}
+
+/** Change a password from the account page. A user who signed up with Google has none yet and may set one. */
+export async function changePassword(userId: string, current: string, next: string) {
+  const u = await q1<any>("SELECT password_hash FROM users WHERE id = $1", [userId]);
+  if (!u) return false;
+  if (u.password_hash && !verifyPassword(current, u.password_hash)) return false;
+  await q("UPDATE users SET password_hash = $2, password_changed_at = now(), failed_logins = 0, locked_until = NULL WHERE id = $1", [userId, hashPassword(next)]);
+  await q("DELETE FROM auth_tokens WHERE user_id = $1 AND kind = 'reset'", [userId]);
+  return true;
+}
+
+/** How many hits a key has in the window, without adding one. */
+export async function rateCount(key: string, windowSeconds: number) {
+  const row = await q1<{ c: number }>("SELECT COUNT(*)::int AS c FROM rate_hits WHERE key = $1 AND at > $2", [key, new Date(Date.now() - windowSeconds * 1000)]);
+  return row?.c ?? 0;
 }

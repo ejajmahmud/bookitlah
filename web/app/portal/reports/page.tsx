@@ -46,6 +46,7 @@ export default async function Reports({ searchParams }: { searchParams: Search }
         </form>
         <a className="bk-btn" href={`/portal/reports/export?kind=sales&${qs}`}>Sales CSV</a>
         <a className="bk-btn-ghost" href={`/portal/reports/export?kind=bookings&${qs}`}>Bookings CSV</a>
+        <a className="bk-btn-ghost" href={`/portal/reports/export?kind=invoices&${qs}`}>Invoices CSV</a>
         <PrintButton />
       </PageHeader>
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">

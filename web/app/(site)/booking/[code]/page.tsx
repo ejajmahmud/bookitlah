@@ -1,6 +1,8 @@
 import { PrintButton, Submit } from "@/components/client";
 import { Notice, StatusBadge } from "@/components/ui";
+import { rateCount, rateLimit } from "@/lib/accounts";
 import { canCustomerCancel, getBookingByCode } from "@/lib/booking";
+import { clientIp } from "@/lib/session";
 import { q, q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { syncPayment } from "@/lib/payments";
@@ -17,8 +19,14 @@ export const dynamic = "force-dynamic";
 export default async function BookingPage({ params, searchParams }: { params: Promise<{ code: string }>; searchParams: Search }) {
   const { code } = await params;
   const p = await sp(searchParams);
+  // Booking codes are short, so wrong guesses from one connection are limited.
+  const ipKey = `lookup:${await clientIp()}`;
+  if ((await rateCount(ipKey, 900)) >= 20) notFound();
   let b = await getBookingByCode(code);
-  if (!b) notFound();
+  if (!b) {
+    await rateLimit(ipKey, 20, 900);
+    notFound();
+  }
   if (b.status === "pending" || b.status === "expired") {
     // The customer may land here before the gateway's notification does.
     const pending = await q<any>("SELECT id FROM payments WHERE booking_id = $1 AND status = 'pending' AND provider_ref <> ''", [b.id]);

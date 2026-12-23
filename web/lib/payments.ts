@@ -212,6 +212,8 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
     const cust = (result as any).cust;
     const { sendBookingConfirmation } = await import("@/lib/messages");
     await sendBookingConfirmation(booking.id).catch(() => {});
+    const { notifyVenue } = await import("@/lib/messages");
+    await notifyVenue(booking.id, "booked").catch(() => {});
     if (invoice && cust?.email) await emailInvoice(invoice.id).catch(() => {});
     await emit(booking.business_id, "booking.confirmed", { code: booking.code, date: booking.date, start_min: booking.start_min, paid_cents: booking.paid_cents });
   }

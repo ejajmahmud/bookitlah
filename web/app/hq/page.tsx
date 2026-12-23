@@ -21,7 +21,7 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
   const p = await sp(searchParams);
   const user = await requireHq();
   const month = myNow().month;
-  const [businesses, totals, leads, audit] = await Promise.all([
+  const [businesses, totals, leads, errors, audit] = await Promise.all([
     q<any>(
       `SELECT b.*, u.email AS owner_email, u.name AS owner_name,
               (SELECT COUNT(*)::int FROM outlets o WHERE o.business_id = b.id) AS outlets,
@@ -38,6 +38,7 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
       [month]
     ),
     q<any>("SELECT * FROM leads ORDER BY created_at DESC LIMIT 10"),
+    q<any>("SELECT path, message, COUNT(*)::int AS n, MAX(created_at) AS last FROM error_log WHERE created_at > now() - interval '7 days' GROUP BY path, message ORDER BY last DESC LIMIT 12"),
     q<any>("SELECT a.*, b.name AS business FROM audit_log a LEFT JOIN businesses b ON b.id = a.business_id WHERE a.action LIKE 'hq.%' ORDER BY a.created_at DESC LIMIT 15"),
   ]);
   const [launch, founders] = await Promise.all([launchState(), launchVenues()]);
@@ -144,6 +145,13 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
           </TableWrap>
         </Card>
 
+        <Card title="Server errors, last 7 days" className="mt-5">
+          {errors.length ? (
+            <TableWrap><table className="bk-table"><thead><tr><th>Last seen</th><th>Page</th><th>Error</th><th>Times</th></tr></thead><tbody>
+              {errors.map((e, i) => <tr key={i}><td className="whitespace-nowrap">{new Date(e.last).toLocaleString("en-MY", { timeZone: "Asia/Kuala_Lumpur", dateStyle: "short", timeStyle: "short" })}</td><td>{e.path}</td><td className="max-w-xl truncate">{e.message}</td><td>{e.n}</td></tr>)}
+            </tbody></table></TableWrap>
+          ) : <p className="bk-muted text-sm">No server errors recorded.</p>}
+        </Card>
         <div className="mt-5 grid gap-5 xl:grid-cols-3">
           <Card title="Platform connections">
             <div className="space-y-2">

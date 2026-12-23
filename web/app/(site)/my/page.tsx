@@ -42,6 +42,7 @@ export default async function MyBookings({ searchParams }: { searchParams: Searc
     <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
       <PageHeader title="My bookings" sub={`Signed in as ${user.email}`}>
         <Link href="/explore" className="bk-btn">Book something</Link>
+        <Link href="/account" className="bk-btn-ghost">My account</Link>
         <form action={logoutAction}><button className="bk-btn-ghost">Sign out</button></form>
       </PageHeader>
       <Notice ok={p.ok} err={p.err} />

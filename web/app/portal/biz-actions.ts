@@ -152,18 +152,44 @@ export async function saveOutletAction(fd: FormData) {
   const lat = Number(str(fd, "lat"));
   const lng = Number(str(fd, "lng"));
   const image = str(fd, "cover_image", 300);
-  if (image && !/^(https:\/\/|\/images\/)/.test(image)) back("/portal/settings", { err: "The photo must be an https address." });
+  if (image && !/^(https:\/\/|\/images\/|\/api\/files\/)/.test(image)) back("/portal/settings", { err: "The photo must be an https address." });
   const review = str(fd, "google_review_url", 300);
   if (review && !review.startsWith("https://")) back("/portal/settings", { err: "The Google review link must start with https://." });
   await q(
     `UPDATE outlets SET name=$2, area=$3, address=$4, phone=$5, description=$6, cover_image=$7, lat=$8, lng=$9, google_review_url=$10, published=$11,
-       deposit_type=$12, deposit_value=$13, cancel_hours=$14 WHERE id=$1`,
+       deposit_type=$12, deposit_value=$13, cancel_hours=$14, notify_email=$15 WHERE id=$1`,
     [ctx.outlet.id, name, str(fd, "area", 60), str(fd, "address", 200), str(fd, "phone", 30), str(fd, "description", 1000), image || ctx.outlet.cover_image,
       str(fd, "lat") && Number.isFinite(lat) ? lat : null, str(fd, "lng") && Number.isFinite(lng) ? lng : null, review, bool(fd, "published"),
-      str(fd, "deposit_type") === "fixed" ? "fixed" : "percent", Math.max(0, Math.min(str(fd, "deposit_type") === "fixed" ? 10000 : 100, int(fd, "deposit_value", 50))), Math.max(0, Math.min(168, int(fd, "cancel_hours", 12)))]
+      str(fd, "deposit_type") === "fixed" ? "fixed" : "percent", Math.max(0, Math.min(str(fd, "deposit_type") === "fixed" ? 10000 : 100, int(fd, "deposit_value", 50))), Math.max(0, Math.min(168, int(fd, "cancel_hours", 12))), bool(fd, "notify_email")]
   );
   await audit(ctx, "outlet.updated");
   back("/portal/settings", { ok: "Outlet saved." });
+}
+
+const MAX_PHOTO = 4 * 1024 * 1024;
+
+/** Work out the image type from the file's first bytes, not from what the browser claims. */
+function sniffImage(b: Buffer) {
+  if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+  if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return "image/png";
+  if (b.length > 12 && b.subarray(0, 4).toString("ascii") === "RIFF" && b.subarray(8, 12).toString("ascii") === "WEBP") return "image/webp";
+  return null;
+}
+
+export async function uploadPhotoAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const file = fd.get("photo");
+  if (!(file instanceof File) || file.size === 0) back("/portal/settings", { err: "Choose a photo first." });
+  if (file.size > MAX_PHOTO) back("/portal/settings", { err: "That photo is larger than 4 MB. Choose a smaller one." });
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const mime = sniffImage(bytes);
+  if (!mime) back("/portal/settings", { err: "Use a JPEG, PNG or WebP photo." });
+  const row = await q1<any>("INSERT INTO files (business_id, mime, bytes, size) VALUES ($1,$2,$3,$4) RETURNING id", [ctx.business.id, mime, bytes, bytes.length]);
+  const old = /^\/api\/files\/([a-f0-9-]+)$/.exec(ctx.outlet.cover_image ?? "");
+  await q("UPDATE outlets SET cover_image = $2 WHERE id = $1", [ctx.outlet.id, `/api/files/${row.id}`]);
+  if (old) await q("DELETE FROM files WHERE id = $1 AND business_id = $2", [old[1], ctx.business.id]);
+  await audit(ctx, "outlet.photo");
+  back("/portal/settings", { ok: "Photo updated." });
 }
 
 export async function saveGatewayAction(fd: FormData) {

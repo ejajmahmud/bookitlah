@@ -87,7 +87,11 @@ export async function runJobs() {
       ["webhooks", () => deliverWebhooks()],
       ["winback", winBack],
       ["brief", morningBrief],
-      ["cleanup", () => q("DELETE FROM rate_hits WHERE at < now() - interval '1 day'")],
+      ["cleanup", async () => {
+        await q("DELETE FROM rate_hits WHERE at < now() - interval '1 day'");
+        await q("DELETE FROM error_log WHERE created_at < now() - interval '30 days'");
+        await q("DELETE FROM auth_tokens WHERE expires_at < now()");
+      }],
     ];
     for (const [name, fn] of steps) {
       try {

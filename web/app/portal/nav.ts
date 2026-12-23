@@ -20,6 +20,7 @@ export const NAV: NavItem[] = [
   { group: "Manage", href: "/portal/services", label: "Services and courts", minRole: "manager" },
   { group: "Manage", href: "/portal/staff", label: "Staff", minRole: "manager" },
   { group: "Manage", href: "/portal/invoices", label: "Invoices", minRole: "manager" },
+  { group: "Manage", href: "/portal/refunds", label: "Refunds", minRole: "manager" },
   { group: "Manage", href: "/portal/reports", label: "Reports", minRole: "manager" },
   { group: "Grow", href: "/portal/pricing", label: "Peak pricing", minRole: "manager", feature: "peak_pricing" },
   { group: "Grow", href: "/portal/commissions", label: "Commissions", minRole: "owner", feature: "staff_commissions" },

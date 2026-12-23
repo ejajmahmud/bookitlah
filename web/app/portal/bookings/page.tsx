@@ -60,6 +60,7 @@ export default async function Bookings({ searchParams }: { searchParams: Search 
                         {b.status === "confirmed" ? act(b.id, "checked_in", "Check in", "bk-btn bk-btn-sm") : null}
                         {["confirmed", "checked_in"].includes(b.status) && b.paid_cents < b.price_cents ? <Link className="bk-btn-ghost bk-btn-sm" href={`/portal/pos?booking=${b.code}`}>Take payment</Link> : null}
                         {b.status === "checked_in" ? act(b.id, "completed", "Complete") : null}
+                        {["pending", "confirmed"].includes(b.status) ? <Link className="bk-btn-ghost bk-btn-sm" href={`/portal/bookings/move?id=${b.id}`}>Move</Link> : null}
                         {b.status === "confirmed" ? act(b.id, "no_show", "No-show", "bk-btn-ghost bk-btn-sm", "Mark as a no-show? Any deposit is kept.") : null}
                         {["pending", "confirmed"].includes(b.status) ? act(b.id, "cancelled", "Cancel", "bk-btn-danger", "Cancel this booking? Any online deposit is returned to the customer.") : null}
                       </div>

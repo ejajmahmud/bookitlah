@@ -6,7 +6,7 @@ import { q1 } from "@/lib/db";
 
 declare module "next-auth" {
   interface Session {
-    user: { id: string; email: string; name: string; isHq: boolean; image?: string | null };
+    user: { id: string; email: string; name: string; isHq: boolean; verified: boolean; image?: string | null };
   }
 }
 
@@ -48,17 +48,25 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       } else if (user?.id) {
         token.uid = user.id;
       }
+      if (account && token.uid) {
+        // Remember which password this session was opened with, so changing it ends every older session.
+        const row = await q1<{ password_changed_at: Date | null }>("SELECT password_changed_at FROM users WHERE id = $1", [token.uid]);
+        token.pw = row?.password_changed_at ? new Date(row.password_changed_at).getTime() : 0;
+      }
       return token;
     },
     async session({ session, token }) {
       const uid = token.uid as string | undefined;
       if (!uid) return session;
-      const row = await q1<{ id: string; email: string; name: string; is_hq: boolean }>(
-        "SELECT id, email, name, is_hq FROM users WHERE id = $1",
+      const row = await q1<{ id: string; email: string; name: string; is_hq: boolean; email_verified_at: Date | null; password_changed_at: Date | null }>(
+        "SELECT id, email, name, is_hq, email_verified_at, password_changed_at FROM users WHERE id = $1",
         [uid]
       );
       if (!row) return { ...session, user: undefined as any };
-      session.user = { ...session.user, id: row.id, email: row.email, name: row.name, isHq: row.is_hq } as any;
+      // A session opened before the last password change is no longer valid.
+      const current = row.password_changed_at ? new Date(row.password_changed_at).getTime() : 0;
+      if (Number(token.pw ?? 0) !== current) return { ...session, user: undefined as any };
+      session.user = { ...session.user, id: row.id, email: row.email, name: row.name, isHq: row.is_hq, verified: Boolean(row.email_verified_at) } as any;
       return session;
     },
   },

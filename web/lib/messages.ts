@@ -135,3 +135,34 @@ export async function notifyOwner(business: any, text: string, subject: string) 
   }
   if (owner?.email) await sendEmail({ businessId: business.id, kind: "owner" }, owner.email, subject, { title: subject, bodyHtml: `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`, ctaLabel: "Open portal", ctaUrl: `${appUrl()}/portal` });
 }
+
+export async function sendMoved(bookingId: string) {
+  const b = await load(bookingId);
+  if (!b) return;
+  const url = `${appUrl()}/booking/${b.code}`;
+  await reachCustomer(scope(b, "moved"), { phone: b.customer_phone, email: b.customer_email }, `Your booking ${b.code} at ${b.outlet_name} has moved.\nNew time: ${summary(b)}\nTicket: ${url}`, {
+    subject: `Your booking at ${b.outlet_name} has a new time (${b.code})`,
+    title: "Your booking has a new time",
+    bodyHtml: `<p><strong>${escapeHtml(b.outlet_name)}</strong> moved your booking.</p><p>New time: <strong>${escapeHtml(summary(b))}</strong></p><p>Your ticket and QR code are unchanged. If the new time does not suit you, contact the venue.</p>`,
+    ctaLabel: "Open ticket",
+    ctaUrl: url,
+  });
+}
+
+/** Tell the venue's owner and managers about something a customer did online. Respects the outlet's alert setting. */
+export async function notifyVenue(bookingId: string, what: "booked" | "cancelled") {
+  const b = await load(bookingId);
+  if (!b) return;
+  const outlet = await q1<any>("SELECT notify_email FROM outlets WHERE id = $1", [b.outlet_id]);
+  if (!outlet?.notify_email) return;
+  const people = await q<{ email: string }>(
+    `SELECT DISTINCT u.email FROM members m JOIN users u ON u.id = m.user_id
+     WHERE m.business_id = $1 AND m.active AND m.role IN ('owner','manager') AND (m.outlet_id IS NULL OR m.outlet_id = $2)`,
+    [b.business_id, b.outlet_id]
+  );
+  const title = what === "booked" ? `New online booking: ${b.customer_name ?? "Guest"}, ${fmtTime(b.start_min)} ${fmtDate(b.date)}` : `Booking cancelled by the customer: ${b.code}`;
+  const body = `<p><strong>${escapeHtml(b.customer_name ?? "Guest")}</strong>${b.customer_phone ? ` (+${escapeHtml(b.customer_phone)})` : ""}</p><p>${escapeHtml(summary(b))}</p><p>Code ${b.code} · total ${rm(b.price_cents)} · paid online ${rm(b.paid_cents)}</p>`;
+  for (const p of people) {
+    await sendEmail({ businessId: b.business_id, outletId: b.outlet_id, kind: `venue_${what}` }, p.email, title, { title: what === "booked" ? "New online booking" : "A customer cancelled", bodyHtml: body, ctaLabel: "Open bookings", ctaUrl: `${appUrl()}/portal/bookings?date=${b.date}` });
+  }
+}

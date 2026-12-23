@@ -3,7 +3,7 @@ import { Bars, Card, Empty, Notice, PageHeader, Stat, StatusBadge, TableWrap } f
 import { q } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { daySummary, lowStock, revenueSeries } from "@/lib/reports";
-import { portalCtx } from "@/lib/session";
+import { atLeast, portalCtx } from "@/lib/session";
 import { addDays, appUrl, fmtDate, fmtTime, myNow, rm } from "@/lib/util";
 import Link from "next/link";
 
@@ -24,6 +24,22 @@ export default async function Overview({ searchParams }: { searchParams: Search 
     ),
   ]);
   const link = `${appUrl()}/v/${ctx.outlet.slug}`;
+  const setup = (await q<any>(
+    `SELECT (SELECT COUNT(*)::int FROM bookings WHERE outlet_id = $1) AS bookings,
+            (SELECT COUNT(*)::int FROM members WHERE business_id = $2 AND active AND role <> 'owner') AS staff,
+            (SELECT COUNT(*)::int FROM payments WHERE outlet_id = $1 AND status = 'refund_due') AS refunds_due`,
+    [ctx.outlet.id, ctx.business.id]
+  ))[0];
+  const o = ctx.outlet;
+  const steps: { done: boolean; label: string; href: string }[] = [
+    { done: Boolean(o.address && o.phone), label: "Add your address and counter phone", href: "/portal/settings" },
+    { done: Boolean(o.description) && !String(o.cover_image).startsWith("/images/"), label: "Add a description and your own cover photo", href: "/portal/settings" },
+    { done: true, label: "Check your services, prices and opening hours", href: "/portal/services" },
+    { done: Boolean(o.gateway_active), label: "Connect HitPay to take payment online", href: "/portal/settings" },
+    { done: setup.staff > 0, label: "Add your staff", href: "/portal/staff" },
+    { done: setup.bookings > 0, label: "Take your first booking", href: "/portal/bookings/new" },
+  ];
+  const left = steps.filter((x) => !x.done);
   return (
     <>
       <PageHeader title={`Today at ${ctx.outlet.name}`} sub={fmtDate(today)}>
@@ -35,6 +51,25 @@ export default async function Overview({ searchParams }: { searchParams: Search 
         <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
           Your booking page is not open yet. Founding venues take payment online, so <Link href="/portal/settings" className="font-bold underline">connect your HitPay account</Link> to start taking bookings.
         </div>
+      ) : null}
+      {setup.refunds_due > 0 && atLeast(ctx, "manager") ? (
+        <div className="mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          {setup.refunds_due} refund{setup.refunds_due === 1 ? " is" : "s are"} waiting to be sent to customers. <Link href="/portal/refunds" className="font-bold underline">Review refunds</Link>
+        </div>
+      ) : null}
+      {left.length && atLeast(ctx, "manager") ? (
+        <Card title="Finish setting up" sub={`${steps.length - left.length} of ${steps.length} done`} className="mb-5">
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {steps.map((x) => (
+              <li key={x.label}>
+                <Link href={x.href} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-sm ${x.done ? "border-zinc-200 text-zinc-500 dark:border-zinc-800 dark:text-zinc-500" : "border-blue-200 bg-blue-50 font-semibold text-blue-900 hover:border-blue-400 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200"}`}>
+                  <span aria-hidden="true" className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold ${x.done ? "bg-emerald-600 text-white" : "border-2 border-blue-400"}`}>{x.done ? "✓" : ""}</span>
+                  <span className={x.done ? "line-through" : ""}>{x.label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
       ) : null}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <Stat label="Bookings today" value={sum.bookings} hint={`${sum.arrived} arrived, ${sum.pending} awaiting payment`} />

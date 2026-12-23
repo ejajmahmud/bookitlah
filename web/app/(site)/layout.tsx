@@ -11,6 +11,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const t = tr(lang);
   return (
     <div className="flex min-h-screen flex-col bg-white dark:bg-zinc-950">
+      <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-50 focus:rounded-lg focus:bg-blue-600 focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white">Skip to content</a>
       <SiteHeader
         logo={<Logo />}
         links={[
@@ -22,7 +23,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         cta={user ? { href: "/go", label: t("nav_my") } : { href: "/auth/login", label: t("nav_signin") }}
         langForm={<form action={setLangAction}><LangSelect value={lang} options={LANGS.map((l) => ({ value: l.id, label: l.label }))} /></form>}
       />
-      <div className="flex-1">{children}</div>
+      <div id="content" className="flex-1">{children}</div>
       <footer className="border-t border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mx-auto grid max-w-6xl grid-cols-2 gap-8 px-4 py-10 sm:px-6 lg:grid-cols-4">
           <div className="col-span-2 lg:col-span-1">

@@ -12,13 +12,14 @@ export interface SessionUser {
   email: string;
   name: string;
   isHq: boolean;
+  verified?: boolean;
 }
 
 export async function currentUser(): Promise<SessionUser | null> {
   const session = await auth();
   const u = session?.user;
   if (!u?.id) return null;
-  return { id: u.id, email: u.email, name: u.name, isHq: Boolean(u.isHq) };
+  return { id: u.id, email: u.email, name: u.name, isHq: Boolean(u.isHq), verified: Boolean((u as any).verified) };
 }
 
 export async function requireUser(next = "/portal"): Promise<SessionUser> {

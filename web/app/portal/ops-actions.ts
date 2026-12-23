@@ -1,10 +1,10 @@
 "use server";
 
-import { addClosure, BookingError, cancelBooking, checkIn, createBooking } from "@/lib/booking";
+import { addClosure, BookingError, cancelBooking, checkIn, createBooking, rescheduleBooking } from "@/lib/booking";
 import { q, q1 } from "@/lib/db";
 import { emit } from "@/lib/events";
 import { back, str } from "@/lib/form";
-import { offerWaitlist, sendBookingConfirmation, sendCancellation } from "@/lib/messages";
+import { offerWaitlist, sendBookingConfirmation, sendCancellation, sendMoved } from "@/lib/messages";
 import { refundPayment } from "@/lib/payments";
 import { atLeast, audit, portalCtx } from "@/lib/session";
 import { isDate, parseHhmm, toCents } from "@/lib/util";
@@ -120,4 +120,44 @@ export async function removeClosureAction(fd: FormData) {
   const ctx = await portalCtx({ minRole: "manager" });
   await q("DELETE FROM closures WHERE id = $1 AND outlet_id = $2", [str(fd, "id", 60), ctx.outlet.id]);
   back(`/portal/calendar?date=${str(fd, "date", 10)}`, { ok: "Block removed." });
+}
+
+export async function moveBookingAction(fd: FormData) {
+  const ctx = await portalCtx();
+  const id = str(fd, "id", 60);
+  const here = `/portal/bookings/move?id=${id}`;
+  const date = str(fd, "date", 10);
+  const start = parseHhmm(str(fd, "time", 5));
+  if (!isDate(date) || start == null || start % 15 !== 0) back(here, { err: "Enter a valid date and a time on a 15 minute mark." });
+  const resourceId = str(fd, "resource", 60);
+  try {
+    const { booking } = await rescheduleBooking({ bookingId: id, outlet: ctx.outlet, date, startMin: start, resourceId: resourceId || null });
+    await sendMoved(booking.id).catch(() => {});
+    await emit(ctx.business.id, "booking.moved", { code: booking.code, date: booking.date, start_min: booking.start_min });
+    await audit(ctx, "booking.moved", `${booking.code} to ${date} ${str(fd, "time", 5)}`);
+    back(`/portal/bookings?date=${date}`, { ok: `Booking ${booking.code} moved. The customer has been told.` });
+  } catch (e) {
+    if (e instanceof BookingError) {
+      const msg: Record<string, string> = { SLOT_TAKEN: "That time is already taken. The booking was left where it was.", CLOSED: "The outlet is closed at that time.", PAST: "That time has passed.", NOT_FOUND: "That booking or court cannot be used.", INVALID: "That date is not bookable.", TOO_LATE: "Too late to move that booking." };
+      back(here, { err: msg[e.code] });
+    }
+    throw e;
+  }
+}
+
+export async function refundAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const pay = await q1<any>("SELECT * FROM payments WHERE id = $1 AND outlet_id = ANY($2) AND status = 'refund_due'", [str(fd, "id", 60), ctx.outlets.map((o) => o.id)]);
+  if (!pay) back("/portal/refunds", { err: "That refund is no longer waiting." });
+  if (str(fd, "op") === "manual") {
+    if (!atLeast(ctx, "owner")) back("/portal/refunds", { err: "Only the owner can confirm a refund made outside the system." });
+    await q("UPDATE payments SET status = 'refunded' WHERE id = $1", [pay.id]);
+    await q("DELETE FROM commissions WHERE payment_id = $1 AND sub_invoice_id IS NULL", [pay.id]);
+    if (pay.booking_id) await q("UPDATE bookings SET paid_cents = GREATEST(0, paid_cents - $2) WHERE id = $1", [pay.booking_id, pay.amount_cents]);
+    await audit(ctx, "refund.manual", `${pay.amount_cents} sen, payment ${pay.id}`);
+    back("/portal/refunds", { ok: "Marked as refunded." });
+  }
+  const ok = await refundPayment(pay.id);
+  await audit(ctx, "refund.retry", `${pay.amount_cents} sen, ${ok ? "sent" : "failed"}`);
+  back("/portal/refunds", ok ? { ok: "Refund sent through HitPay." } : { err: "HitPay did not accept the refund. Check that online payment is connected and the payment is recent enough to refund, or refund it from your HitPay dashboard and mark it here." });
 }

@@ -283,6 +283,45 @@ export async function cancelBooking(bookingId: string, opts: { status?: "cancell
   });
 }
 
+/**
+ * Move a booking to another time, and optionally another court, in one transaction.
+ * If the new time is taken the booking stays exactly where it was.
+ */
+export async function rescheduleBooking(input: { bookingId: string; outlet: any; date: string; startMin: number; resourceId?: string | null; allowPast?: boolean }) {
+  const { outlet, date, startMin } = input;
+  if (!Number.isInteger(startMin) || startMin % GRID !== 0) throw new BookingError("INVALID");
+  const now = myNow();
+  if (date < now.date || (!input.allowPast && date === now.date && startMin <= now.minutes)) throw new BookingError("PAST");
+  if (date > addDays(now.date, MAX_ADVANCE_DAYS)) throw new BookingError("INVALID");
+  try {
+    return await tx(async (db) => {
+      await releaseExpiredHolds(db);
+      const b = (await db.query<any>("SELECT * FROM bookings WHERE id = $1 AND outlet_id = $2 AND status IN ('pending','confirmed') FOR UPDATE", [input.bookingId, outlet.id]))[0];
+      if (!b) throw new BookingError("NOT_FOUND");
+      const duration = b.end_min - b.start_min;
+      const endMin = startMin + duration;
+      if (!intervalsFor(outlet, date).some(([o, c]) => startMin >= o && endMin <= c)) throw new BookingError("CLOSED");
+      const service = b.service_id ? (await db.query<any>("SELECT * FROM services WHERE id = $1", [b.service_id]))[0] : null;
+      let candidates = await resourcesFor(db, outlet.id, service);
+      if (input.resourceId) candidates = candidates.filter((r) => r.id === input.resourceId);
+      else candidates = [...candidates].sort((x, y) => Number(y.id === b.resource_id) - Number(x.id === b.resource_id)); // prefer the same court
+      if (candidates.length === 0) throw new BookingError("NOT_FOUND");
+      await db.query("DELETE FROM booking_slots WHERE booking_id = $1", [b.id]);
+      const need = gridSlots(startMin, endMin);
+      const taken = await db.query<{ resource_id: string }>("SELECT DISTINCT resource_id FROM booking_slots WHERE date = $1 AND resource_id = ANY($2) AND slot_min = ANY($3)", [date, candidates.map((r) => r.id), need]);
+      const busy = new Set(taken.map((t) => t.resource_id));
+      const resource = candidates.find((r) => !busy.has(r.id));
+      if (!resource) throw new BookingError("SLOT_TAKEN");
+      for (const m of need) await db.query("INSERT INTO booking_slots (resource_id, date, slot_min, booking_id) VALUES ($1,$2,$3,$4)", [resource.id, date, m, b.id]);
+      const moved = (await db.query<any>("UPDATE bookings SET date = $2, start_min = $3, end_min = $4, resource_id = $5, reminder_sent_at = NULL, moved_count = moved_count + 1 WHERE id = $1 RETURNING *", [b.id, date, startMin, endMin, resource.id]))[0];
+      return { booking: moved, from: { date: b.date, start_min: b.start_min, end_min: b.end_min, resource_id: b.resource_id } };
+    });
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new BookingError("SLOT_TAKEN");
+    throw err;
+  }
+}
+
 export async function confirmBooking(db: Queryable, bookingId: string, paidCents: number) {
   const rows = await db.query<any>(
     `UPDATE bookings SET paid_cents = paid_cents + $2, hold_expires_at = NULL,

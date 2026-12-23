@@ -1,7 +1,8 @@
 import { q, q1 } from "@/lib/db";
 import { askAssistant, plainBrief } from "@/lib/ai";
 import { addClosure, availability, BookingError, cancelBooking, canCustomerCancel, createBooking, getBookingByCode } from "@/lib/booking";
-import { sendCampaign, sendCancellation } from "@/lib/messages";
+import { notifyVenue, sendCampaign, sendCancellation } from "@/lib/messages";
+import { LIVE } from "@/lib/public";
 import { logInbound, sendWhatsApp } from "@/lib/notify";
 import { startBookingPayment } from "@/lib/payments";
 import { hasFeature } from "@/lib/plans";
@@ -104,6 +105,7 @@ async function customer(phone: string, text: string): Promise<string> {
     if (!canCustomerCancel(b)) return `It is too late to cancel ${b.code} here. Please contact ${b.outlet_name}.`;
     await cancelBooking(b.id);
     await sendCancellation(b.id).catch(() => {});
+    await notifyVenue(b.id, "cancelled").catch(() => {});
     return `Booking ${b.code} is cancelled.`;
   }
 
@@ -112,7 +114,7 @@ async function customer(phone: string, text: string): Promise<string> {
     const key = book[1].trim().toLowerCase();
     const outlet = await q1<any>(
       `SELECT o.*, b.plan, b.status AS biz_status, b.trial_ends_at FROM outlets o JOIN businesses b ON b.id = o.business_id
-       WHERE o.published AND (o.slug = $1 OR lower(o.name) LIKE $2) ORDER BY (o.slug = $1) DESC LIMIT 1`,
+       WHERE ${LIVE} AND (o.slug = $1 OR lower(o.name) LIKE $2) ORDER BY (o.slug = $1) DESC LIMIT 1`,
       [key.replace(/\s+/g, "-"), `%${key}%`]
     );
     if (!outlet) return "I could not find that venue. Send BOOK and the venue name, or browse " + appUrl() + "/explore";
@@ -155,6 +157,7 @@ async function customer(phone: string, text: string): Promise<string> {
           const url = await startBookingPayment(booking, outlet, { name: known?.name, email: known?.email, phone });
           return `Almost done. Pay the ${rm(booking.deposit_cents)} deposit within 15 minutes to keep your slot:\n${url}\nCode ${booking.code}`;
         }
+        await notifyVenue(booking.id, "booked").catch(() => {});
         return `Booked. ${service.name} at ${outlet.name}, ${fmtDate(state.date)} ${fmtTime(start)}.\nCode ${booking.code}\nTicket: ${appUrl()}/booking/${booking.code}`;
       } catch (e) {
         if (e instanceof BookingError && e.code === "SLOT_TAKEN") return "Someone just took that time. Reply with the day again to see what is left.";
