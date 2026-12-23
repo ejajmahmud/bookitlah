@@ -469,7 +469,7 @@ function FlowArrow() {
 /** Where bookings come from, the one calendar they land in, and what comes out the other side. */
 export function RevenueInfographic({ className = "" }: { className?: string }) {
   return (
-    <figure className={`rounded-2xl border border-zinc-200 bg-zinc-50 p-6 sm:p-10 dark:border-zinc-800 dark:bg-zinc-900 ${className}`}>
+    <figure className={`rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-10 dark:border-zinc-800 dark:bg-zinc-900 ${className}`}>
       <div className="grid items-center gap-6 lg:grid-cols-[1fr_auto_1fr_auto_1fr] lg:gap-8">
         <FlowList
           title="Bookings come in"
@@ -641,7 +641,7 @@ export function ComparisonGraphic({ className = "" }: { className?: string }) {
       <div className="hidden grid-cols-[11rem_1fr_1fr] border-b border-zinc-200 bg-zinc-50 text-xs font-bold uppercase tracking-widest md:grid dark:border-zinc-800 dark:bg-zinc-900">
         <span className="px-6 py-4 text-zinc-500 dark:text-zinc-400">The job</span>
         <span className="px-6 py-4 text-zinc-500 dark:text-zinc-400">Paper diary and WhatsApp</span>
-        <span className="bg-blue-600 px-6 py-4 text-white">BookItLah</span>
+        <span className="bk-brand bg-blue-600 px-6 py-4 text-white">BookItLah</span>
       </div>
       <ul className="divide-y divide-zinc-200 dark:divide-zinc-800">
         {COMPARE.map(([job, before, after]) => (

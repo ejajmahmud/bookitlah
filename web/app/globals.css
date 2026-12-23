@@ -100,7 +100,140 @@
   }
 }
 
+/*
+ * Surface system. Flat fills are replaced by short, low-contrast gradients lit from above,
+ * with a soft offset shadow. One hue (the brand blue) tints everything; nothing glows.
+ */
+:root {
+  --bk-shadow-sm: 0 1px 2px rgb(9 9 11 / 0.05);
+  --bk-shadow: 0 1px 2px rgb(9 9 11 / 0.04), 0 12px 24px -16px rgb(30 64 175 / 0.28);
+  --bk-shadow-lg: 0 2px 4px rgb(9 9 11 / 0.05), 0 22px 40px -20px rgb(30 64 175 / 0.4);
+  --bk-ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+.dark {
+  --bk-shadow-sm: 0 1px 2px rgb(0 0 0 / 0.4);
+  --bk-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 12px 24px -16px rgb(0 0 0 / 0.7);
+  --bk-shadow-lg: inset 0 1px 0 rgb(255 255 255 / 0.05), 0 22px 40px -20px rgb(0 0 0 / 0.8);
+}
+::selection {
+  background: rgb(37 99 235 / 0.2);
+}
+html {
+  scrollbar-color: #c4cad6 transparent;
+}
+.dark {
+  scrollbar-color: #3f3f46 transparent;
+}
+
+.bk-card {
+  border-color: #e4e8f0;
+  background-image: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%);
+  box-shadow: var(--bk-shadow);
+}
+.dark .bk-card {
+  border-color: #27272a;
+  background-image: linear-gradient(180deg, #1c1c21 0%, #151518 100%);
+}
+
+.bk-btn {
+  background-image: linear-gradient(180deg, #3d78f3 0%, #2563eb 52%, #1f56d8 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.24), 0 1px 2px rgb(15 40 110 / 0.35), 0 8px 16px -8px rgb(37 99 235 / 0.6);
+  transition: background-image 0.2s, box-shadow 0.2s, transform 0.2s var(--bk-ease);
+}
+.bk-btn:hover {
+  background-image: linear-gradient(180deg, #336ee9 0%, #1f56d8 52%, #1a49c0 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.2), 0 1px 2px rgb(15 40 110 / 0.4), 0 10px 20px -8px rgb(37 99 235 / 0.7);
+}
+.bk-btn:active {
+  transform: translateY(1px);
+  box-shadow: inset 0 1px 2px rgb(10 30 90 / 0.4);
+}
+.bk-btn:disabled {
+  box-shadow: none;
+}
+.bk-btn-ghost {
+  background-image: linear-gradient(180deg, #ffffff 0%, #f5f6f9 100%);
+  box-shadow: var(--bk-shadow-sm);
+}
+.bk-btn-ghost:hover {
+  background-image: linear-gradient(180deg, #fbfcfe 0%, #eef0f5 100%);
+}
+.dark .bk-btn-ghost {
+  background-image: linear-gradient(180deg, #222227 0%, #19191c 100%);
+}
+.dark .bk-btn-ghost:hover {
+  background-image: linear-gradient(180deg, #2a2a30 0%, #1f1f23 100%);
+}
+
+/* Full-width section band between white sections. */
+.bk-band {
+  background-image: linear-gradient(180deg, #f3f6fb 0%, #fafbfe 55%, #ffffff 100%);
+}
+.dark .bk-band {
+  background-image: linear-gradient(180deg, #17171b 0%, #0e0e11 100%);
+}
+/* Tinted panel that holds a figure, a table or a short list. */
+.bk-panel {
+  background-image: linear-gradient(165deg, #f8fafe 0%, #edf2fc 100%);
+  box-shadow: inset 0 1px 0 #ffffff;
+}
+.dark .bk-panel {
+  background-image: linear-gradient(165deg, #1c1c21 0%, #13141a 100%);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.04);
+}
+/* Page hero: daylight from the top right. */
+.bk-hero {
+  background-image: radial-gradient(64rem 30rem at 88% -12%, rgb(37 99 235 / 0.11), transparent 62%), linear-gradient(180deg, #f2f6ff 0%, #ffffff 72%);
+}
+.dark .bk-hero {
+  background-image: radial-gradient(64rem 30rem at 88% -12%, rgb(37 99 235 / 0.2), transparent 62%), linear-gradient(180deg, #0c1020 0%, #09090b 72%);
+}
+/* For a hero that is the top of a long wrapper: keep the light to the first screen. */
+.bk-hero-top {
+  background-size: 100% 46rem;
+  background-repeat: no-repeat;
+}
+/* Dark closing panel. */
+.bk-deep {
+  background-image: radial-gradient(44rem 26rem at 100% 0%, rgb(61 120 243 / 0.42), transparent 62%), linear-gradient(135deg, #090b14 0%, #0c1633 55%, #12296a 100%);
+  box-shadow: var(--bk-shadow-lg);
+}
+/* Brand-blue surface. */
+.bk-brand {
+  background-image: linear-gradient(140deg, #3270f1 0%, #2563eb 46%, #1a47c6 100%);
+}
+/* A card that is itself a link. */
+.bk-lift {
+  background-image: linear-gradient(180deg, #ffffff 0%, #f8fafd 100%);
+  box-shadow: var(--bk-shadow);
+  transition: transform 0.3s var(--bk-ease), box-shadow 0.3s var(--bk-ease);
+}
+.dark .bk-lift {
+  background-image: linear-gradient(180deg, #1c1c21 0%, #151518 100%);
+}
+.bk-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--bk-shadow-lg);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk-btn,
+  .bk-lift {
+    transition: none;
+  }
+  .bk-btn:active,
+  .bk-lift:hover {
+    transform: none;
+  }
+}
+
 @media print {
+  .bk-card,
+  .bk-panel,
+  .bk-band {
+    background-image: none !important;
+    box-shadow: none !important;
+  }
+
   .no-print {
     display: none !important;
   }

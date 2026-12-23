@@ -53,7 +53,7 @@ const FAQ: [string, ReactNode][] = [
 
 export default function Pricing() {
   return (
-    <main>
+    <main className="bk-hero bk-hero-top">
       <section className="mx-auto w-full max-w-6xl px-4 pb-16 pt-14 sm:px-6 sm:pb-24 sm:pt-20">
         <header className="max-w-3xl">
           <p className={eyebrowCls}>Packages and pricing</p>
@@ -61,7 +61,7 @@ export default function Pricing() {
           <p className={`${leadCls} mt-5 max-w-2xl`}>Every package includes online booking, a counter POS and emailed invoices. You move up when you need more automation or more outlets.</p>
         </header>
 
-        <Link href="/launch" className="group mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 rounded-2xl bg-blue-700 px-6 py-5 text-white transition-colors hover:bg-blue-800 sm:px-8">
+        <Link href="/launch" className="group mt-10 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 bk-brand rounded-2xl bg-blue-700 px-6 py-5 text-white sm:px-8">
           <span className="min-w-0"><span className="block text-xs font-bold uppercase tracking-widest text-blue-200">Founding venue offer</span><span className="mt-1 block text-balance text-lg font-bold">First 60 venues: Pro free for 12 months. Pay 5% only on bookings paid online.</span></span>
           <span className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-white px-4 py-2.5 text-sm font-bold text-blue-700">See the offer<Arrow /></span>
         </Link>
@@ -70,7 +70,7 @@ export default function Pricing() {
           {CARDS.map((c) => {
             const pro = c.id === "pro";
             return (
-              <section key={c.id} className={`flex flex-col rounded-3xl border p-6 sm:p-8 ${pro ? "border-blue-600 bg-blue-600 text-white shadow-xl shadow-blue-600/20" : "border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900"}`}>
+              <section key={c.id} className={`flex flex-col rounded-3xl border p-6 sm:p-8 ${pro ? "bk-brand border-blue-600 bg-blue-600 text-white shadow-xl shadow-blue-600/20" : "bk-card !p-6 sm:!p-8 !rounded-3xl"}`}>
                 <div className="flex min-h-7 items-center justify-between gap-3">
                   <h2 className={`text-lg font-bold ${pro ? "text-white" : "text-zinc-950 dark:text-white"}`}>{PLANS[c.id].name}</h2>
                   {pro ? <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold leading-none text-blue-700">Recommended</span> : null}
@@ -91,7 +91,7 @@ export default function Pricing() {
         <p className="bk-muted mt-4 text-xs">* Available once the payment gateway is activated for your outlet.</p>
       </section>
 
-      <section className="border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="bk-band border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
         <div className="mx-auto w-full max-w-6xl px-4 py-16 sm:px-6 sm:py-24">
           <SectionHead eyebrow="Commission" title="You pay commission only when a customer pays you online">
             The same rule applies on every package. Here it is on a single booking, and across a month.
@@ -193,13 +193,13 @@ export default function Pricing() {
       </section>
 
       <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24">
-        <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6 rounded-3xl bg-zinc-950 px-6 py-10 sm:px-12 sm:py-12 dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
+        <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6 bk-deep rounded-3xl bg-zinc-950 px-6 py-10 sm:px-12 sm:py-12 dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
           <div className="min-w-0 max-w-xl">
             <h2 className="text-balance text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Try it with your own venue for {TRIAL_DAYS} days</h2>
             <p className="mt-2 text-sm leading-relaxed text-zinc-300">No setup fee. Cancel anytime.</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Link href="/auth/register?as=business" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-blue-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-500">Start free trial</Link>
+            <Link href="/auth/register?as=business" className="bk-btn !px-6 py-3 !font-bold">Start free trial</Link>
             <Link href="/contact" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/25 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-white/10">Talk to us</Link>
           </div>
         </div>

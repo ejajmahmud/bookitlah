@@ -22,7 +22,7 @@ export default async function Launch() {
   return (
     <main>
       {/* Hero */}
-      <section className="border-b border-zinc-200 dark:border-zinc-800">
+      <section className="bk-hero border-b border-zinc-200 dark:border-zinc-800">
         <div className={`${wrapCls} grid items-center gap-12 py-14 sm:py-20 lg:grid-cols-[1.2fr_1fr] lg:gap-16`}>
           <div className="min-w-0">
             <p className={eyebrowCls}>Founding venue offer</p>
@@ -36,7 +36,7 @@ export default async function Launch() {
               </span>
             </div>
           </div>
-          <section className="rounded-3xl border border-zinc-200 bg-zinc-50 p-6 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900">
+          <section className="rounded-3xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900">
             <h2 className="text-lg font-bold tracking-tight text-zinc-950 dark:text-white">Places by venue type</h2>
             <p className="bk-muted mt-1.5 text-sm leading-relaxed">For the first 60 venues only: 15 places for each type, opened in rounds. Terms and conditions apply.</p>
             <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-700">
@@ -78,7 +78,7 @@ export default async function Launch() {
             </div>
             <p className="bk-muted mt-4 text-xs leading-relaxed">Payment gateway charges are separate and go to HitPay. DuitNow QR is usually the cheapest way for your customers to pay.</p>
           </div>
-          <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-6 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 dark:border-zinc-800 dark:bg-zinc-900">
             <h3 className="text-lg font-bold tracking-tight text-zinc-950 dark:text-white">What you get</h3>
             <ul className="mt-5 space-y-3 text-sm leading-snug text-zinc-800 dark:text-zinc-200">
               {GET.map((x) => (
@@ -90,7 +90,7 @@ export default async function Launch() {
       </section>
 
       {/* Timeline */}
-      <section className="border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="bk-band border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
         <div className={`${wrapCls} ${sectionCls}`}>
           <SectionHead eyebrow="The year" title="What happens, month by month">
             Nothing changes without notice. We remind you twice before the year ends, and you choose what comes next.
@@ -127,15 +127,15 @@ export default async function Launch() {
             ))}
           </ol>
           <p className="bk-muted mt-6 max-w-3xl text-sm leading-relaxed">Taking more than about RM5,000 a month in online bookings? Paying for Pro at RM149 with 2% capped at RM100 works out cheaper, and you can move to it at any time with no exit fee. <Link className="bk-link" href="/pricing">See packages</Link>.</p>
-          <div className="mt-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-6 rounded-3xl bg-zinc-950 px-6 py-10 sm:px-12 dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
+          <div className="mt-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-6 bk-deep rounded-3xl bg-zinc-950 px-6 py-10 sm:px-12 dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
             <div className="min-w-0 max-w-xl">
               <p className="text-balance text-2xl font-extrabold tracking-tight text-white sm:text-3xl">{available ? `${s.totalLeft} founding places open now` : s.open ? "All open places are taken for now" : "Sign-ups open soon"}</p>
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">{available ? "First 60 venues only. Terms and conditions apply." : "Leave your details and we will tell you when the next round opens."}</p>
             </div>
             {available ? (
-              <Link href="/auth/register?as=business&offer=launch" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-blue-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-500">Claim a founding place</Link>
+              <Link href="/auth/register?as=business&offer=launch" className="bk-btn !px-6 py-3 !font-bold">Claim a founding place</Link>
             ) : (
-              <Link href="/contact" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-blue-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-500">Join the waiting list</Link>
+              <Link href="/contact" className="bk-btn !px-6 py-3 !font-bold">Join the waiting list</Link>
             )}
           </div>
         </div>

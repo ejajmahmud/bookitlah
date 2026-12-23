@@ -4,7 +4,7 @@ import Link from "next/link";
 
 export function VenueCard({ v, labels }: { v: any; labels: { from: string; book: string; directions: string; category: string } }) {
   return (
-    <article className="group flex flex-col overflow-hidden rounded-2xl border border-zinc-200 bg-white transition-shadow hover:shadow-lg dark:border-zinc-800 dark:bg-zinc-900">
+    <article className="group flex flex-col overflow-hidden rounded-2xl bk-lift border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
       <Link href={`/v/${v.slug}`} className="relative block aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {v.cover_image ? <img src={v.cover_image} alt={v.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" /> : null}

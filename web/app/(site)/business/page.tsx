@@ -114,7 +114,7 @@ export default function Business() {
   return (
     <main>
       {/* Hero */}
-      <section className="border-b border-zinc-200 dark:border-zinc-800">
+      <section className="bk-hero border-b border-zinc-200 dark:border-zinc-800">
         <div className={`${wrapCls} grid items-center gap-12 py-14 sm:py-20 lg:grid-cols-[1fr_1.05fr] lg:gap-14`}>
           <div className="min-w-0">
             <p className={eyebrowCls}>For business</p>
@@ -126,7 +126,7 @@ export default function Business() {
               <Link href="/pricing" className="bk-btn-ghost !px-6 !py-3">See packages</Link>
             </div>
           </div>
-          <div className="rounded-3xl border border-zinc-200 bg-zinc-50 p-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
+          <div className="rounded-3xl bk-panel border border-zinc-200 bg-zinc-50 p-4 sm:p-6 dark:border-zinc-800 dark:bg-zinc-900">
             <CalendarMock />
           </div>
         </div>
@@ -152,7 +152,7 @@ export default function Business() {
       </section>
 
       {/* A day at the venue */}
-      <section className="border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="bk-band border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
         <div className={`${wrapCls} ${sectionCls}`}>
           <SectionHead eyebrow="A day at your venue" title="From the first booking to the last ringgit counted" />
           <div className="mt-12 space-y-12 sm:mt-16 sm:space-y-20">
@@ -215,7 +215,7 @@ export default function Business() {
       </section>
 
       {/* Before and after */}
-      <section className="border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="bk-band border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
         <div className={`${wrapCls} ${sectionCls}`}>
           <SectionHead eyebrow="What changes" title="The same six jobs, without the diary">
             If you take bookings by WhatsApp and write them in a book today, this is what each job looks like afterwards.
@@ -253,11 +253,11 @@ export default function Business() {
 
       {/* Closing call to action */}
       <section className={`${wrapCls} pb-16 sm:pb-24`}>
-        <div className="rounded-3xl bg-zinc-950 px-6 py-12 text-center sm:px-12 sm:py-16 dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
+        <div className="bk-deep rounded-3xl bg-zinc-950 px-6 py-12 text-center sm:px-12 sm:py-16 dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
           <h2 className="mx-auto max-w-2xl text-balance text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">Set up in an afternoon</h2>
           <p className="mx-auto mt-4 max-w-xl text-pretty text-base leading-relaxed text-zinc-300">Tell us your outlets, services or courts, opening hours and prices. We help you set up your booking page and staff accounts.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/auth/register?as=business" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-blue-600 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-500">Start free trial</Link>
+            <Link href="/auth/register?as=business" className="bk-btn !px-6 py-3 !font-bold">Start free trial</Link>
             <Link href="/contact" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/25 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-white/10">Talk to us</Link>
           </div>
           <p className="mt-6 text-sm text-zinc-400">WhatsApp support, 9am to 9pm, Malaysia time.</p>

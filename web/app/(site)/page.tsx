@@ -36,7 +36,7 @@ export default async function Home() {
   return (
     <main>
       {/* Hero */}
-      <section className="border-b border-zinc-200 dark:border-zinc-800">
+      <section className="bk-hero border-b border-zinc-200 dark:border-zinc-800">
         <div className={`${wrapCls} grid items-center gap-12 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:pb-24 lg:pt-20`}>
           <div className="min-w-0">
             {ownerFirst ? (
@@ -155,7 +155,7 @@ export default async function Home() {
       </section>
 
       {/* How it works */}
-      <section className="border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+      <section className="bk-band border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
         <div className={`${wrapCls} ${sectionCls}`}>
           <SectionHead eyebrow="For customers" title={t("how_title")} center />
           <BookingFlowGraphic className="mx-auto mt-12 max-w-4xl sm:mt-16" steps={[t("how_1"), t("how_2"), t("how_3")]} />
@@ -168,17 +168,17 @@ export default async function Home() {
           The slot a customer books online is the same slot your counter staff see. Nothing is copied from a chat into a diary.
         </SectionHead>
         <div className="mt-12 grid gap-5 lg:grid-cols-12">
-          <article className="flex flex-col rounded-2xl border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
+          <article className="flex flex-col rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
             <h3 className={h3Cls}>A calendar that cannot be double booked</h3>
             <p className="bk-muted mt-2 max-w-md text-sm leading-relaxed">Courts, chairs or stations side by side. A slot locks the moment it is taken, online or at the counter.</p>
             <div className="mt-8 flex flex-1 items-end"><CalendarMock /></div>
           </article>
-          <article className="flex flex-col rounded-2xl border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <article className="flex flex-col rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
             <h3 className={h3Cls}>A counter POS for walk-ins and products</h3>
             <p className="bk-muted mt-2 text-sm leading-relaxed">Ring up bookings, services and stock in one sale. Stock goes down as you sell.</p>
             <div className="mt-8 flex flex-1 items-end justify-center"><PosMock className="max-w-[20rem]" /></div>
           </article>
-          <article className="flex flex-col rounded-2xl border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
+          <article className="flex flex-col rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
             <h3 className={h3Cls}>A QR ticket for every booking</h3>
             <p className="bk-muted mt-2 text-sm leading-relaxed">Customers show their ticket and staff scan them in from any phone.</p>
             <div className="mt-8 flex flex-1 items-end justify-center"><TicketMock className="max-w-[17rem]" /></div>
@@ -202,7 +202,7 @@ export default async function Home() {
 
       {/* Owner call to action */}
       <section className={`${wrapCls} pb-16 sm:pb-24`}>
-        <div className="grid overflow-hidden rounded-3xl bg-zinc-950 lg:grid-cols-[1.25fr_1fr] dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
+        <div className="grid overflow-hidden bk-deep rounded-3xl bg-zinc-950 lg:grid-cols-[1.25fr_1fr] dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
           <div className="p-6 sm:p-10 lg:p-14">
             <p className="text-xs font-bold uppercase tracking-widest text-blue-400">For venue owners</p>
             <h2 className="mt-3 text-balance text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">{t("owner_title")}</h2>
@@ -215,7 +215,7 @@ export default async function Home() {
               ))}
             </dl>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/auth/register?as=business" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-blue-500">{t("owner_cta")}</Link>
+              <Link href="/auth/register?as=business" className="bk-btn !px-5 py-2.5 !font-bold">{t("owner_cta")}</Link>
               <Link href="/pricing" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/25 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-white/10">{t("nav_pricing")}</Link>
             </div>
             <Link href="/launch" className="group mt-8 flex items-center justify-between gap-4 rounded-xl border border-white/15 bg-white/5 px-4 py-3.5 transition-colors hover:bg-white/10">

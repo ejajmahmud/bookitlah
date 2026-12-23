@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 export function AuthShell({ title, sub, ok, err, children, footer }: { title: string; sub: string; ok?: string; err?: string; children: ReactNode; footer?: ReactNode }) {
   return (
     <main className="grid min-h-screen lg:grid-cols-2">
-      <div className="relative hidden bg-zinc-950 lg:block">
+      <div className="bk-deep relative hidden bg-zinc-950 lg:block">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src="/images/venues/badminton.jpg" alt="" className="absolute inset-0 h-full w-full object-cover opacity-50" />
         <div className="relative flex h-full flex-col justify-between p-10">

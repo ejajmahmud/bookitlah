@@ -68,7 +68,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     <main className="mx-auto max-w-xl px-4 py-10 sm:px-6">
       <Notice ok={p.ok} err={p.err} />
       <div className="overflow-hidden rounded-3xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-        <div className="bg-blue-600 px-6 py-5 text-white">
+        <div className="bk-brand bg-blue-600 px-6 py-5 text-white">
           <p className="text-xs font-bold uppercase tracking-widest text-blue-100">Booking {b.code}</p>
           <h1 className="mt-1 text-2xl font-extrabold">{b.outlet_name}</h1>
         </div>
