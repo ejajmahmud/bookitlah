@@ -32,6 +32,7 @@ export default async function NewBooking({ searchParams }: { searchParams: Searc
           <Field label="Customer name"><input name="name" required minLength={2} maxLength={80} className="bk-input" /></Field>
           <Field label="Mobile number"><input name="phone" type="tel" className="bk-input" placeholder="012-345 6789" /></Field>
           <Field label="Email" hint="The ticket and invoice are sent here."><input name="email" type="email" className="bk-input" /></Field>
+          {services.some((x: any) => x.per_person) ? <Field label="Number of people" hint="For services priced per person."><input name="pax" type="number" min={1} max={100} className="bk-input" /></Field> : null}
           {atLeast(ctx, "manager") ? <Field label="Price override (RM)" hint="Leave empty to use the normal price."><input name="price" inputMode="decimal" className="bk-input" /></Field> : null}
           <Field label="Notes" className="sm:col-span-2"><input name="notes" maxLength={300} className="bk-input" /></Field>
           <div className="sm:col-span-2"><Submit>Save booking</Submit></div>

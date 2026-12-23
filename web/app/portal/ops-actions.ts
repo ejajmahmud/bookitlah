@@ -38,6 +38,7 @@ export async function newBookingAction(fd: FormData) {
       customer: { name, phone: str(fd, "phone", 30), email: str(fd, "email", 160) },
       source: "counter",
       notes: str(fd, "notes", 300),
+      pax: Number(str(fd, "pax", 4)) || undefined,
       priceCentsOverride: priceRaw && atLeast(ctx, "manager") ? toCents(priceRaw) : null,
     });
     await sendBookingConfirmation(booking.id).catch(() => {});

@@ -581,4 +581,16 @@ CREATE TABLE commission_credits (
 CREATE INDEX commission_credits_open ON commission_credits(business_id) WHERE sub_invoice_id IS NULL;
 `,
   },
+  {
+    id: "010_per_person_weekend_gallery",
+    sql: `
+ALTER TABLE services ADD COLUMN per_person BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE services ADD COLUMN min_pax INT NOT NULL DEFAULT 1;
+ALTER TABLE services ADD COLUMN max_pax INT NOT NULL DEFAULT 1;
+ALTER TABLE services ADD COLUMN weekend_price_cents INT;
+ALTER TABLE services ADD COLUMN description TEXT NOT NULL DEFAULT '';
+ALTER TABLE bookings ADD COLUMN pax INT NOT NULL DEFAULT 1;
+ALTER TABLE outlets ADD COLUMN gallery JSONB NOT NULL DEFAULT '[]';
+`,
+  },
 ];

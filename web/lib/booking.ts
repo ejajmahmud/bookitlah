@@ -35,7 +35,8 @@ export function priceAt(service: any, rules: any[], date: string, startMin: numb
   const rule = rules.find(
     (r) => r.active && (r.days as number[]).includes(wd) && startMin >= r.start_min && startMin < r.end_min
   );
-  const base = service.price_cents as number;
+  // Friday to Sunday may carry its own price.
+  const base = (service.weekend_price_cents != null && [5, 6, 0].includes(wd) ? service.weekend_price_cents : service.price_cents) as number;
   if (!rule) return { cents: base, rule: null as any };
   return { cents: Math.max(0, roundTo10(base * (1 + rule.adjust_pct / 100))), rule };
 }
@@ -178,6 +179,8 @@ export interface NewBooking {
   source: "online" | "counter" | "whatsapp" | "api";
   addonIds?: string[];
   notes?: string;
+  /** Number of people, for a service priced per person. */
+  pax?: number;
   /** Counter staff may override the computed price. */
   priceCentsOverride?: number | null;
   /** Promo code typed by the customer. Ignored for counter bookings. */
@@ -224,7 +227,8 @@ export async function createBooking(input: NewBooking) {
       const rules = hasFeature(business, "peak_pricing")
         ? await db.query<any>("SELECT * FROM price_rules WHERE outlet_id = $1 AND active ORDER BY start_min", [outlet.id])
         : [];
-      let price = priceAt(service, rules, date, startMin).cents;
+      const pax = service.per_person ? Math.min(service.max_pax, Math.max(service.min_pax, Math.floor(Number(input.pax) || service.min_pax))) : 1;
+      let price = priceAt(service, rules, date, startMin).cents * pax;
       const addons = input.addonIds?.length
         ? await db.query<any>("SELECT id, name, price_cents FROM addons WHERE outlet_id = $1 AND active AND id = ANY($2)", [outlet.id, input.addonIds])
         : [];
@@ -266,7 +270,7 @@ export async function createBooking(input: NewBooking) {
               service.id,
               customer.id,
               input.memberId ?? null,
-              service.name,
+              service.per_person ? `${service.name}, ${pax} pax` : service.name,
               date,
               startMin,
               endMin,
@@ -284,6 +288,7 @@ export async function createBooking(input: NewBooking) {
         )[0];
       }
       if (!booking) throw new BookingError("INVALID");
+      if (pax !== 1) booking = (await db.query<any>("UPDATE bookings SET pax = $2 WHERE id = $1 RETURNING *", [booking.id, pax]))[0];
       for (const m of need) {
         await db.query("INSERT INTO booking_slots (resource_id, date, slot_min, booking_id) VALUES ($1, $2, $3, $4)", [resource.id, date, m, booking.id]);
       }
@@ -358,8 +363,8 @@ export async function rescheduleBooking(input: { bookingId: string; outlet: any;
         if (!onSlotGrid(outlet, date, startMin)) throw new BookingError("INVALID");
         // A customer keeps the price they paid, so they may only move between times that cost the same.
         const business = (await db.query<any>("SELECT * FROM businesses WHERE id = $1", [b.business_id]))[0];
-        if (service && business && hasFeature(business, "peak_pricing")) {
-          const rules = await db.query<any>("SELECT * FROM price_rules WHERE outlet_id = $1 AND active ORDER BY start_min", [outlet.id]);
+        if (service && business) {
+          const rules = hasFeature(business, "peak_pricing") ? await db.query<any>("SELECT * FROM price_rules WHERE outlet_id = $1 AND active ORDER BY start_min", [outlet.id]) : [];
           if (priceAt(service, rules, date, startMin).cents !== priceAt(service, rules, b.date, b.start_min).cents) throw new BookingError("PROMO");
         }
       }

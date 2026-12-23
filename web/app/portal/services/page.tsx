@@ -36,7 +36,7 @@ export default async function Services({ searchParams }: { searchParams: Search 
       <div className="grid gap-5 xl:grid-cols-2">
         <Card title="Services" sub="Each service has a length and a base price.">
           <TableWrap><table className="bk-table"><thead><tr><th>Service</th><th>Length</th><th>Price</th><th>Uses</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
-            {services.map((s) => <tr key={s.id}><td className="font-semibold">{s.name}</td><td>{s.duration_min} min</td><td>{rm(s.price_cents)}</td><td>{s.resource_kind || "Any"}</td><td><div className="flex justify-end gap-2"><Link className="bk-link text-xs" href={`/portal/services?service=${s.id}`}>Edit</Link><Remove table="services" id={s.id} name={s.name} /></div></td></tr>)}
+            {services.map((s) => <tr key={s.id}><td className="font-semibold">{s.name}</td><td>{s.duration_min} min</td><td>{rm(s.price_cents)}{s.per_person ? " per person" : ""}{s.weekend_price_cents != null ? <div className="bk-muted text-xs">{rm(s.weekend_price_cents)} Fri to Sun</div> : null}</td><td>{s.resource_kind || "Any"}</td><td><div className="flex justify-end gap-2"><Link className="bk-link text-xs" href={`/portal/services?service=${s.id}`}>Edit</Link><Remove table="services" id={s.id} name={s.name} /></div></td></tr>)}
           </tbody></table></TableWrap>
           <form action={saveServiceAction} className="mt-4 grid gap-3 border-t border-zinc-200 pt-4 sm:grid-cols-4 dark:border-zinc-800" key={es?.id ?? "new-s"}>
             {es ? <input type="hidden" name="id" value={es.id} /> : null}
@@ -45,6 +45,11 @@ export default async function Services({ searchParams }: { searchParams: Search 
             <Field label="Price (RM)"><input name="price" inputMode="decimal" required className="bk-input" defaultValue={es ? (es.price_cents / 100).toFixed(2) : ""} /></Field>
             <Field label="Can be booked on" className="sm:col-span-2"><select name="kind" className="bk-input" defaultValue={es?.resource_kind ?? ""}><option value="">Any court, chair or station</option>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}s only</option>)}</select></Field>
             <Field label="Order"><input name="sort" type="number" className="bk-input" defaultValue={es?.sort ?? services.length} /></Field>
+            <Field label="Friday to Sunday price (RM)" hint="Leave empty to charge the same every day."><input name="weekend_price" inputMode="decimal" className="bk-input" defaultValue={es?.weekend_price_cents != null ? (es.weekend_price_cents / 100).toFixed(2) : ""} /></Field>
+            <label className="flex items-center gap-2 self-end pb-2.5 text-sm font-semibold"><input type="checkbox" name="per_person" defaultChecked={es?.per_person ?? false} /> Price is per person</label>
+            <Field label="Fewest people"><input name="min_pax" type="number" min={1} max={100} className="bk-input" defaultValue={es?.min_pax ?? 1} /></Field>
+            <Field label="Most people"><input name="max_pax" type="number" min={1} max={100} className="bk-input" defaultValue={es?.max_pax ?? 1} /></Field>
+            <Field label="Short description" hint="Shown under the service on your booking page." className="sm:col-span-4"><input name="description" maxLength={200} className="bk-input" defaultValue={es?.description ?? ""} /></Field>
             <div className="flex items-end gap-2"><Submit>Save</Submit>{es ? <Link href="/portal/services" className="bk-btn-ghost">Cancel</Link> : null}</div>
           </form>
         </Card>

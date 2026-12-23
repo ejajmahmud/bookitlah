@@ -69,9 +69,13 @@ export async function saveServiceAction(fd: FormData) {
   const dur = int(fd, "duration", 60);
   if (name.length < 2) back(here, { err: "Enter a service name." });
   if (dur < GRID || dur > 600 || dur % GRID) back(here, { err: "Duration must be a multiple of 15 minutes, up to 10 hours." });
-  const vals = [name, dur, toCents(str(fd, "price")), str(fd, "kind", 20), int(fd, "sort", 0)];
-  if (id) await q("UPDATE services SET name=$1, duration_min=$2, price_cents=$3, resource_kind=$4, sort=$5 WHERE id=$6 AND outlet_id=$7", [...vals, id, ctx.outlet.id]);
-  else await q("INSERT INTO services (name, duration_min, price_cents, resource_kind, sort, outlet_id) VALUES ($1,$2,$3,$4,$5,$6)", [...vals, ctx.outlet.id]);
+  const perPerson = str(fd, "per_person") === "on";
+  const minPax = perPerson ? Math.min(100, Math.max(1, int(fd, "min_pax", 1))) : 1;
+  const maxPax = perPerson ? Math.min(100, Math.max(minPax, int(fd, "max_pax", minPax))) : 1;
+  const weekendRaw = str(fd, "weekend_price", 12);
+  const vals = [name, dur, toCents(str(fd, "price")), str(fd, "kind", 20), int(fd, "sort", 0), perPerson, minPax, maxPax, weekendRaw ? toCents(weekendRaw) : null, str(fd, "description", 200)];
+  if (id) await q("UPDATE services SET name=$1, duration_min=$2, price_cents=$3, resource_kind=$4, sort=$5, per_person=$6, min_pax=$7, max_pax=$8, weekend_price_cents=$9, description=$10 WHERE id=$11 AND outlet_id=$12", [...vals, id, ctx.outlet.id]);
+  else await q("INSERT INTO services (name, duration_min, price_cents, resource_kind, sort, per_person, min_pax, max_pax, weekend_price_cents, description, outlet_id) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)", [...vals, ctx.outlet.id]);
   back(here, { ok: "Service saved." });
 }
 

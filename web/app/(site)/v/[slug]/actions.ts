@@ -43,6 +43,7 @@ export async function bookAction(fd: FormData) {
       notes: str(fd, "notes", 300),
       promoCode: str(fd, "promo", 40),
       resourceId: str(fd, "resource", 60) || null,
+      pax: int(fd, "pax", 1),
     });
   } catch (e) {
     if (e instanceof BookingError) {

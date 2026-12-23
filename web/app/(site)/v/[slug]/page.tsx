@@ -90,9 +90,9 @@ export default async function VenuePage({ params, searchParams }: Props) {
                     className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${s.id === service.id ? "border-blue-600 bg-blue-50 dark:bg-blue-950" : "border-zinc-200 hover:border-zinc-400 dark:border-zinc-800"}`}>
                     <span>
                       <span className="block font-semibold text-zinc-950 dark:text-white">{s.name}</span>
-                      <span className="bk-muted text-xs">{s.duration_min} min</span>
+                      <span className="bk-muted block text-xs">{s.duration_min} min{s.per_person ? ` · ${s.min_pax} to ${s.max_pax} pax` : ""}</span>{s.description ? <span className="bk-muted mt-1 block text-xs leading-snug">{s.description}</span> : null}
                     </span>
-                    <span className="font-bold text-zinc-950 dark:text-white">{rm(s.price_cents)}</span>
+                    <span className="text-right font-bold text-zinc-950 dark:text-white">{rm(s.price_cents)}{s.per_person ? <span className="bk-muted block text-xs font-medium">{t("per_person")}</span> : null}{s.weekend_price_cents != null && s.weekend_price_cents !== s.price_cents ? <span className="bk-muted block text-xs font-medium">{rm(s.weekend_price_cents)} {t("weekend_note")}</span> : null}</span>
                   </Link>
                 ))}
               </div>
@@ -130,7 +130,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
                 {slots.length ? (
                   <fieldset className="mt-3 space-y-4">
                     <legend className="sr-only">{t("choose_time")}</legend>
-                    {uniform ? <p className="text-sm font-bold text-zinc-950 dark:text-white">{rm(slots[0].cents)} <span className="bk-muted font-medium">{t("per_slot")}</span></p> : null}
+                    {uniform ? <p className="text-sm font-bold text-zinc-950 dark:text-white">{rm(slots[0].cents)} <span className="bk-muted font-medium">{service.per_person ? t("per_person") : t("per_slot")}</span></p> : null}
                     {PARTS.map(([key, from, to]) => {
                       const part = slots.filter((x) => x.start >= from && x.start < to);
                       if (!part.length) return null;
@@ -173,6 +173,14 @@ export default async function VenuePage({ params, searchParams }: Props) {
                     ) : null}
                     <h2 className="bk-h2 mt-8">4. {t("your_details")}</h2>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                      {service.per_person ? (
+                        <Field label={t("pax_label")} hint={`${rm(slots[0].cents)} ${t("per_person")}${uniform ? "" : ", by time"}`} className="sm:col-span-2">
+                          <select name="pax" required defaultValue="" className="bk-input sm:max-w-xs">
+                            <option value="" disabled>{t("pax_label")}</option>
+                            {Array.from({ length: service.max_pax - service.min_pax + 1 }, (_, k) => service.min_pax + k).map((n) => <option key={n} value={n}>{n}{uniform ? ` · ${rm(slots[0].cents * n)}` : ""}</option>)}
+                          </select>
+                        </Field>
+                      ) : null}
                       <Field label={t("name")}><input className="bk-input" name="name" required minLength={2} maxLength={80} autoComplete="name" defaultValue={me?.name ?? ""} /></Field>
                       <Field label={t("mobile")}><input className="bk-input" name="phone" type="tel" required autoComplete="tel" placeholder="012-345 6789" defaultValue={me?.phone ?? ""} /></Field>
                       <Field label={t("email")} hint={t("email_hint")} className="sm:col-span-2"><input className="bk-input" name="email" type="email" required autoComplete="email" defaultValue={me?.email ?? ""} /></Field>
@@ -212,6 +220,21 @@ export default async function VenuePage({ params, searchParams }: Props) {
               ) : null}
             </>
           )}
+
+          {Array.isArray(outlet.gallery) && outlet.gallery.length ? (
+            <section className="mt-12">
+              <h2 className="bk-h2">{t("gallery")}</h2>
+              <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {(outlet.gallery as { src: string; alt?: string }[]).slice(0, 18).map((g) => (
+                  <li key={g.src} className="overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-900">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={g.src} alt={g.alt ?? ""} loading="lazy" className="aspect-[4/3] h-full w-full object-cover" />
+                    {g.alt ? <p className="px-3 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300">{g.alt}</p> : null}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
 
           {reviews.length ? (
             <section className="mt-12">

@@ -124,3 +124,25 @@ test("features whose service is not connected are labelled coming soon", () => {
   assert.equal(soon("WhatsApp bot and reminders"), "WhatsApp bot and reminders");
   process.env = env;
 });
+
+test("per person and weekend pricing: a laser tag session for 6 on a Saturday", async () => {
+  const v = await venue("gaming", false);
+  await q("UPDATE services SET per_person = true, min_pax = 2, max_pax = 16, price_cents = 3000, weekend_price_cents = 4000, duration_min = 30 WHERE id = $1", [v.service.id]);
+  await q("UPDATE outlets SET gateway_active = false, slot_minutes = 30 WHERE id = $1", [v.outlet.id]);
+  const outlet = (await q1<any>("SELECT * FROM outlets WHERE id = $1", [v.outlet.id]))!;
+  const service = (await q1<any>("SELECT * FROM services WHERE id = $1", [v.service.id]))!;
+  let sat = tomorrow, tue = tomorrow;
+  while (new Date(`${sat}T00:00:00Z`).getUTCDay() !== 6) sat = addDays(sat, 1);
+  while (new Date(`${tue}T00:00:00Z`).getUTCDay() !== 2) tue = addDays(tue, 1);
+  assert.equal((await availability(outlet, service, sat, v.business))[0].cents, 4000, "weekend rate per person");
+  assert.equal((await availability(outlet, service, tue, v.business))[0].cents, 3000, "weekday rate per person");
+  const a = await createBooking({ outlet, business: v.business, serviceId: service.id, date: sat, startMin: 600, customer: { name: "Group", email: "g@plan.test" }, source: "online", pax: 6 });
+  assert.equal(a.booking.price_cents, 6 * 4000);
+  assert.equal(a.booking.pax, 6);
+  assert.match(a.booking.service_name, /, 6 pax$/);
+  const b = await createBooking({ outlet, business: v.business, serviceId: service.id, date: tue, startMin: 600, customer: { name: "Big", email: "big@plan.test" }, source: "online", pax: 40 });
+  assert.equal(b.booking.pax, 16, "capped at the most the arena takes");
+  assert.equal(b.booking.price_cents, 16 * 3000);
+  const c = await createBooking({ outlet, business: v.business, serviceId: service.id, date: tue, startMin: 660, customer: { name: "Solo", email: "solo@plan.test" }, source: "online" });
+  assert.equal(c.booking.pax, 2, "at least the minimum group");
+});
