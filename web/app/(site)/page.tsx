@@ -1,6 +1,8 @@
-import { Arrow, BookingFlowGraphic, CalendarMock, eyebrowCls, h1Cls, h2Cls, h3Cls, leadCls, PhoneScreen, PosMock, SectionHead, sectionCls, Tick, TicketMock, wrapCls } from "@/components/illustrations";
+import { Arrow, BookingFlowGraphic, CalendarMock, eyebrowCls, h2Cls, h3Cls, leadCls, PosMock, SectionHead, sectionCls, Tick, TicketMock, wrapCls } from "@/components/illustrations";
 import { getLang, tr } from "@/lib/i18n";
+import { Reveal } from "@/components/reveal";
 import { soon } from "@/lib/live";
+import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 import { categoryCounts, listVenues } from "@/lib/public";
 import Link from "next/link";
 import { VenueCard } from "./venue-card";
@@ -19,6 +21,21 @@ const OWNER_PROMISES = ["Live slots that cannot be sold twice", "Payment by Duit
 /** Until this many venues are live, the home page speaks to venue owners first. */
 const OWNER_FIRST_BELOW = 10;
 
+const HERO_PHOTOS = ["/images/venues/futsal.jpg", "/images/venues/barber-2.jpg", "/images/venues/gaming-2.jpg", "/images/venues/salon-1.jpg"];
+
+const TYPES: { id: string; key: "cat_sports" | "cat_barber" | "cat_gaming" | "cat_salon"; img: string; alt: string; line: string }[] = [
+  { id: "sports", key: "cat_sports", img: "/images/venues/badminton.jpg", alt: "Indoor badminton courts", line: "Futsal, badminton and pickleball courts, by the hour." },
+  { id: "barber", key: "cat_barber", img: "/images/venues/barber-1.jpg", alt: "A barbershop with a row of chairs", line: "A chair and a barber, by the cut." },
+  { id: "gaming", key: "cat_gaming", img: "/images/venues/gaming-1.jpg", alt: "Rows of gaming stations", line: "PC, console and laser tag sessions, by the station or the group." },
+  { id: "salon", key: "cat_salon", img: "/images/venues/salon-2.jpg", alt: "A salon with styling stations", line: "Stylists, treatments and rooms, by the appointment." },
+];
+
+const HOME_PACKAGES: { id: "starter" | "pro" | "multi"; price: string; points: string[] }[] = [
+  { id: "starter", price: "RM79", points: ["Online booking page", "Counter POS and inventory", "QR check-in and invoices", "Up to 5 staff accounts"] },
+  { id: "pro", price: "RM149", points: ["Everything in Starter", "Unlimited staff accounts", "Peak pricing and staff commissions", "AI Assistant", "WhatsApp bot and reminders"] },
+  { id: "multi", price: "From RM299", points: ["Everything in Pro, at every branch", "2 outlets included", "Multi-outlet analytics", "Dedicated onboarding manager"] },
+];
+
 const OWNER_FACTS: [string, string][] = [
   ["RM79", "a month for Starter, with no setup fee"],
   ["14 days", "free trial on every package"],
@@ -31,93 +48,91 @@ export default async function Home() {
   const [venues, counts] = await Promise.all([listVenues({ limit: 6 }), categoryCounts()]);
   const liveTotal = Object.values(counts).reduce((x, y) => x + y, 0);
   const ownerFirst = liveTotal < OWNER_FIRST_BELOW;
-  const liveCats = CATS.filter((c) => (counts[c.id] ?? 0) > 0);
   const catLabel = (c: string) => t((`cat_${c}` as any) in { cat_sports: 1, cat_barber: 1, cat_gaming: 1, cat_salon: 1, cat_other: 1 } ? (`cat_${c}` as any) : "cat_sports");
   return (
     <main>
-      {/* Hero */}
-      <section className="bk-hero border-b border-zinc-200 dark:border-zinc-800">
-        <div className={`${wrapCls} grid items-center gap-12 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:pb-24 lg:pt-20`}>
+      {/* Hero: real venue photos behind the headline, with a search panel for customers */}
+      <section className="relative isolate overflow-hidden bg-zinc-950">
+        <div className="absolute inset-0 -z-10" aria-hidden="true">
+          {HERO_PHOTOS.map((src, k) => (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img key={src} src={src} alt="" className="bk-slide" style={{ animationDelay: `${k * 7 - 1}s` }} />
+          ))}
+          <div className="bk-hero-shade absolute inset-0" />
+        </div>
+        <div className={`${wrapCls} grid items-end gap-10 pb-12 pt-14 sm:pb-16 sm:pt-20 lg:grid-cols-[1.2fr_0.8fr] lg:gap-14 lg:pb-24 lg:pt-32`}>
           <div className="min-w-0">
             {ownerFirst ? (
               <>
-            <p className={eyebrowCls}>For sports venues, barbershops, gaming centres and salons</p>
-            <h1 className={`${h1Cls} mt-4`}>Stop managing bookings on WhatsApp.</h1>
-            <p className={`${leadCls} mt-5 max-w-xl`}>BookItLah gives your venue its own booking page with live slots, online payment and a counter POS. Customers book themselves, and the slot is locked the moment they do.</p>
-            <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/auth/register?as=business" className="bk-btn !px-6 !py-3">Start free trial</Link>
-              <Link href="/business" className="bk-btn-ghost !px-6 !py-3">See how it works</Link>
-            </div>
-            <ul className="mt-6 flex flex-col gap-2 text-sm font-medium text-zinc-700 sm:flex-row sm:flex-wrap sm:gap-x-6 dark:text-zinc-300">
-              {OWNER_PROMISES.map((p) => (
-                <li key={p} className="flex items-center gap-2"><Tick className="text-blue-600 dark:text-blue-400" />{p}</li>
-              ))}
-            </ul>
-            <p className="bk-muted mt-6 text-sm">Here to book a slot? <Link href="/explore" className="bk-link">{t("nav_explore")}</Link></p>
+                <h1 className="text-balance text-4xl font-extrabold leading-[1.06] tracking-tight text-white sm:text-5xl lg:text-6xl">Stop managing bookings on WhatsApp.</h1>
+                <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-zinc-200 sm:text-lg">BookItLah gives your venue its own booking page with live slots, online payment and a counter POS. Customers book themselves, and the slot is locked the moment they do.</p>
+                <div className="mt-8 flex flex-wrap gap-3">
+                  <Link href="/auth/register?as=business" className="bk-btn !px-6 !py-3">Start free trial</Link>
+                  <Link href="/business" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/30 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10">See how it works</Link>
+                </div>
+                <ul className="mt-8 flex flex-col gap-2 text-sm font-medium text-zinc-200 sm:flex-row sm:flex-wrap sm:gap-x-6">
+                  {OWNER_PROMISES.map((x) => (
+                    <li key={x} className="flex items-center gap-2"><Tick className="text-blue-400" />{x}</li>
+                  ))}
+                </ul>
               </>
             ) : (
               <>
-            <p className={eyebrowCls}>Sports venues, barbershops, gaming centres and salons</p>
-            <h1 className={`${h1Cls} mt-4`}>{t("hero_title")}</h1>
-            <p className={`${leadCls} mt-5 max-w-xl`}>{t("hero_sub")}</p>
-            <form action="/explore" className="mt-8 flex max-w-xl flex-col gap-1 rounded-2xl border border-zinc-200 bg-white p-2 shadow-lg shadow-zinc-950/5 focus-within:border-blue-600 focus-within:ring-2 focus-within:ring-blue-600/20 sm:flex-row sm:items-center dark:border-zinc-700 dark:bg-zinc-900 dark:shadow-none">
-              <label className="min-w-0 flex-1">
-                <span className="sr-only">{t("search_what")}</span>
-                <input name="q" placeholder={t("search_what")} className="w-full rounded-xl bg-transparent px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:outline-none focus-visible:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-400" />
-              </label>
-              <label className="min-w-0 flex-1 border-t border-zinc-200 sm:border-l sm:border-t-0 dark:border-zinc-700">
-                <span className="sr-only">{t("search_where")}</span>
-                <input name="area" placeholder={t("search_where")} className="w-full rounded-xl bg-transparent px-4 py-3 text-sm text-zinc-900 placeholder:text-zinc-500 focus:outline-none focus-visible:outline-none dark:text-zinc-100 dark:placeholder:text-zinc-400" />
-              </label>
-              <button className="bk-btn !rounded-xl !px-6 !py-3">{t("search_btn")}</button>
-            </form>
-            <ul className="mt-6 flex flex-col gap-2 text-sm font-medium text-zinc-700 sm:flex-row sm:flex-wrap sm:gap-x-6 dark:text-zinc-300">
-              {PROMISES.map((p) => (
-                <li key={p} className="flex items-center gap-2"><Tick className="text-blue-600 dark:text-blue-400" />{p}</li>
-              ))}
-            </ul>
+                <h1 className="text-balance text-4xl font-extrabold leading-[1.06] tracking-tight text-white sm:text-5xl lg:text-6xl">{t("hero_title")}</h1>
+                <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-zinc-200 sm:text-lg">{t("hero_sub")}</p>
+                <ul className="mt-8 flex flex-col gap-2 text-sm font-medium text-zinc-200 sm:flex-row sm:flex-wrap sm:gap-x-6">
+                  {PROMISES.map((x) => (
+                    <li key={x} className="flex items-center gap-2"><Tick className="text-blue-400" />{x}</li>
+                  ))}
+                </ul>
               </>
             )}
           </div>
-          <div className="relative mx-auto w-full max-w-lg lg:max-w-none">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/venues/futsal.jpg" alt="An indoor futsal court under lights" className="aspect-[4/3] w-full rounded-3xl object-cover lg:aspect-[5/6]" />
-            <div className="absolute right-4 top-4 flex items-center gap-2.5 rounded-xl bg-white px-3.5 py-2.5 shadow-lg shadow-zinc-950/10 dark:bg-zinc-900">
-              <span className="flex h-2 w-2 rounded-full bg-blue-600" aria-hidden="true" />
-              <span className="text-xs font-bold text-zinc-950 dark:text-white">Court 2, 8:00 PM<span className="block font-medium text-zinc-500 dark:text-zinc-400">Locked the moment you book</span></span>
+          <form action="/explore" className="rounded-2xl bg-white p-5 shadow-2xl shadow-zinc-950/40 sm:p-6 dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-700">
+            <h2 className="text-lg font-extrabold tracking-tight text-zinc-950 dark:text-white">Here to book a slot?</h2>
+            <p className="bk-muted mt-1 text-sm">See live times and book in under a minute.</p>
+            <div className="mt-5 grid gap-3">
+              <label className="block"><span className="bk-label">Type of venue</span>
+                <select name="category" className="bk-input" defaultValue="">
+                  <option value="">All venues</option>
+                  {CATS.map((c) => <option key={c.id} value={c.id}>{t(c.key)}</option>)}
+                </select>
+              </label>
+              <label className="block"><span className="bk-label">{t("search_where")}</span>
+                <input name="area" placeholder="Petaling Jaya, Cheras, Subang" className="bk-input" />
+              </label>
+              <button className="bk-btn mt-1 w-full !py-3">{t("search_btn")}</button>
             </div>
-            <div className="absolute -bottom-8 left-4 w-28 drop-shadow-2xl sm:w-36 lg:-left-10 lg:w-44">
-              <PhoneScreen screen="slot" />
-            </div>
-          </div>
+          </form>
         </div>
       </section>
 
-      {/* Categories: only the types that have a live venue */}
-      {liveCats.length ? (
+      {/* Venue types: a staggered wall of real photos */}
       <section className={`${wrapCls} ${sectionCls}`}>
-        <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-          <h2 className={h2Cls}>{t("browse")}</h2>
-          <Link href="/explore" className="bk-link inline-flex items-center gap-1.5 text-sm">{t("nav_explore")}<Arrow /></Link>
-        </div>
-        <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
-          {liveCats.map((c) => {
+        <Reveal className="max-w-2xl">
+          <h2 className={h2Cls}>Built for any venue that sells time</h2>
+          <p className={`${leadCls} mt-4`}>A court by the hour, a chair for forty minutes or a station for the evening. If your business runs on slots, BookItLah fits.</p>
+        </Reveal>
+        <ul className="mt-10 grid grid-cols-2 gap-4 sm:mt-14 lg:grid-cols-4 lg:gap-5">
+          {TYPES.map((c, k) => {
             const n = counts[c.id] ?? 0;
             return (
-              <Link key={c.id} href={`/explore?category=${c.id}`} className="group relative block aspect-[4/5] overflow-hidden rounded-2xl bg-zinc-900">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={c.img} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover opacity-80 transition-transform duration-500 group-hover:scale-105" />
-                <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/90 via-zinc-950/20 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
-                  <p className="text-base font-bold text-white sm:text-lg">{t(c.key)}</p>
-                  <p className="mt-0.5 text-xs font-medium text-zinc-200">{`${n} ${n === 1 ? t("venue_one") : t("venues_count")}`}</p>
-                </div>
-              </Link>
+              <Reveal as="li" key={c.id} delay={k * 90} className={k % 2 ? "lg:mt-12" : ""}>
+                <Link href={n > 0 ? `/explore?category=${c.id}` : "/business"} className="bk-tile group relative block aspect-[3/4] overflow-hidden rounded-2xl bg-zinc-900 shadow-lg shadow-zinc-950/10">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={c.img} alt={c.alt} loading="lazy" className="absolute inset-0 h-full w-full object-cover" />
+                  <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/35 to-transparent" />
+                  <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                    <p className="text-lg font-extrabold tracking-tight text-white sm:text-xl">{t(c.key)}</p>
+                    <p className="mt-1 text-xs leading-snug text-zinc-200 sm:text-sm">{c.line}</p>
+                    {n > 0 ? <p className="mt-3 inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-zinc-950">{n} {n === 1 ? t("venue_one") : t("venues_count")} to book<Arrow /></p> : null}
+                  </div>
+                </Link>
+              </Reveal>
             );
           })}
-        </div>
+        </ul>
       </section>
-      ) : null}
 
       {/* Featured venues, or an intentional state while the first venues are setting up */}
       <section className={`${wrapCls} pb-16 sm:pb-24`}>
@@ -157,32 +172,34 @@ export default async function Home() {
       {/* How it works */}
       <section className="bk-band border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
         <div className={`${wrapCls} ${sectionCls}`}>
-          <SectionHead eyebrow="For customers" title={t("how_title")} center />
+          <SectionHead title={t("how_title")} center />
           <BookingFlowGraphic className="mx-auto mt-12 max-w-4xl sm:mt-16" steps={[t("how_1"), t("how_2"), t("how_3")]} />
         </div>
       </section>
 
       {/* Product showcase */}
       <section className={`${wrapCls} ${sectionCls}`}>
-        <SectionHead eyebrow="For venues" title="Behind every booking, one system for the whole venue">
-          The slot a customer books online is the same slot your counter staff see. Nothing is copied from a chat into a diary.
-        </SectionHead>
+        <Reveal>
+          <SectionHead title="Behind every booking, one system for the whole venue">
+            The slot a customer books online is the same slot your counter staff see. Nothing is copied from a chat into a diary.
+          </SectionHead>
+        </Reveal>
         <div className="mt-12 grid gap-5 lg:grid-cols-12">
-          <article className="flex flex-col rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
+          <Reveal as="article" className="flex flex-col rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-7 dark:border-zinc-800 dark:bg-zinc-900">
             <h3 className={h3Cls}>A calendar that cannot be double booked</h3>
             <p className="bk-muted mt-2 max-w-md text-sm leading-relaxed">Courts, chairs or stations side by side. A slot locks the moment it is taken, online or at the counter.</p>
             <div className="mt-8 flex flex-1 items-end"><CalendarMock /></div>
-          </article>
-          <article className="flex flex-col rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
+          </Reveal>
+          <Reveal as="article" className="flex flex-col rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
             <h3 className={h3Cls}>A counter POS for walk-ins and products</h3>
             <p className="bk-muted mt-2 text-sm leading-relaxed">Ring up bookings, services and stock in one sale. Stock goes down as you sell.</p>
             <div className="mt-8 flex flex-1 items-end justify-center"><PosMock className="max-w-[20rem]" /></div>
-          </article>
-          <article className="flex flex-col rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
+          </Reveal>
+          <Reveal as="article" className="flex flex-col rounded-2xl bk-panel border border-zinc-200 bg-zinc-50 p-6 sm:p-8 lg:col-span-5 dark:border-zinc-800 dark:bg-zinc-900">
             <h3 className={h3Cls}>A QR ticket for every booking</h3>
             <p className="bk-muted mt-2 text-sm leading-relaxed">Customers show their ticket and staff scan them in from any phone.</p>
             <div className="mt-8 flex flex-1 items-end justify-center"><TicketMock className="max-w-[17rem]" /></div>
-          </article>
+          </Reveal>
           <article className="flex flex-col justify-between rounded-2xl border border-zinc-200 p-6 sm:p-8 lg:col-span-7 dark:border-zinc-800">
             <div>
               <h3 className={h3Cls}>And the rest of the working day</h3>
@@ -200,8 +217,42 @@ export default async function Home() {
         </div>
       </section>
 
+      {/* Packages */}
+      <section className="bk-band border-t border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
+        <div className={`${wrapCls} ${sectionCls}`}>
+          <Reveal className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
+            <div className="max-w-2xl">
+              <h2 className={h2Cls}>Three packages, and a {TRIAL_DAYS}-day free trial on each</h2>
+              <p className={`${leadCls} mt-4`}>No setup fee. Commission is 2% of bookings paid online, capped at RM100 per outlet a month. Walk-ins and counter sales carry none.</p>
+            </div>
+            <Link href="/pricing" className="bk-link inline-flex items-center gap-1.5 text-sm">Compare every feature<Arrow /></Link>
+          </Reveal>
+          <div className="mt-10 grid items-stretch gap-5 sm:mt-12 lg:grid-cols-3">
+            {HOME_PACKAGES.map((c, k) => {
+              const pro = c.id === "pro";
+              return (
+                <Reveal as="article" key={c.id} delay={k * 90} className={`flex flex-col rounded-3xl border p-6 sm:p-8 ${pro ? "bk-brand border-blue-600 bg-blue-600 text-white shadow-xl shadow-blue-600/25" : "bk-card !rounded-3xl !p-6 sm:!p-8"}`}>
+                  <div className="flex min-h-7 items-center justify-between gap-3">
+                    <h3 className={`text-lg font-bold ${pro ? "text-white" : "text-zinc-950 dark:text-white"}`}>{PLANS[c.id].name}</h3>
+                    {pro ? <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold leading-none text-blue-700">Recommended</span> : null}
+                  </div>
+                  <p className="mt-5 flex items-baseline gap-2"><span className={`text-4xl font-extrabold tracking-tight ${pro ? "text-white" : "text-zinc-950 dark:text-white"}`}>{c.price}</span><span className={`text-sm ${pro ? "text-blue-100" : "bk-muted"}`}>a month</span></p>
+                  <ul className={`mt-6 flex-1 space-y-2.5 text-sm ${pro ? "text-white" : "text-zinc-800 dark:text-zinc-200"}`}>
+                    {c.points.map((x) => (
+                      <li key={x} className="flex items-start gap-2.5"><Tick className={`mt-0.5 ${pro ? "text-white" : "text-blue-600 dark:text-blue-400"}`} /><span>{soon(x)}</span></li>
+                    ))}
+                  </ul>
+                  <Link href={c.id === "multi" ? "/contact" : "/auth/register?as=business"} className={`mt-8 inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold transition-colors ${pro ? "bg-white text-blue-700 hover:bg-blue-50" : "bk-btn"}`}>{c.id === "multi" ? "Get a quote" : `Start ${TRIAL_DAYS}-day free trial`}</Link>
+                </Reveal>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+
       {/* Owner call to action */}
-      <section className={`${wrapCls} pb-16 sm:pb-24`}>
+      <section className={`${wrapCls} py-16 sm:py-24`}>
         <div className="grid overflow-hidden bk-deep rounded-3xl bg-zinc-950 lg:grid-cols-[1.25fr_1fr] dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
           <div className="p-6 sm:p-10 lg:p-14">
             <p className="text-xs font-bold uppercase tracking-widest text-blue-400">For venue owners</p>

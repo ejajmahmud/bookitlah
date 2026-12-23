@@ -47,6 +47,8 @@ export default async function VenuePage({ params, searchParams }: Props) {
     : [];
   const who = people.length > 1 && people.length <= 12 ? people.find((r) => r.id === p.with) : undefined;
   const slots = who ? allSlots.filter((x) => x.free.includes(who.id)) : allSlots;
+  const photos: { src: string; alt?: string }[] = Array.isArray(outlet.gallery) ? outlet.gallery.slice(0, 18) : [];
+  const todayHours = ((outlet.open_hours ?? {})[String(weekdayOf(today))] ?? []) as [number, number][];
   const uniform = slots.length > 0 && slots.every((x) => x.cents === slots[0].cents && x.peak === 0);
   const PARTS = [["part_morning", 0, 720], ["part_afternoon", 720, 1020], ["part_evening", 1020, 1441]] as const;
   const user = await currentUser();
@@ -62,9 +64,9 @@ export default async function VenuePage({ params, searchParams }: Props) {
       <VenueJsonLd venue={venue} />
       <section className="relative bg-zinc-950">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {outlet.cover_image ? <img src={outlet.cover_image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-45" /> : null}
-        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/60 to-transparent" />
-        <div className="relative mx-auto max-w-6xl px-4 pb-8 pt-24 sm:px-6 sm:pt-36">
+        {outlet.cover_image ? <img src={outlet.cover_image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" /> : null}
+        <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/55 to-zinc-950/10" />
+        <div className="relative mx-auto max-w-6xl px-4 pb-10 pt-28 sm:px-6 sm:pb-12 sm:pt-44">
           <p className="text-xs font-bold uppercase tracking-widest text-blue-300">{t(`cat_${outlet.category}` as any)}</p>
           <h1 className="mt-2 text-3xl font-extrabold tracking-tight text-white sm:text-5xl">{outlet.name}</h1>
           <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-zinc-200">
@@ -73,8 +75,29 @@ export default async function VenuePage({ params, searchParams }: Props) {
             <a href={mapsUrl(outlet)} target="_blank" rel="noopener noreferrer" className="font-semibold text-white bk-pill">{t("directions")}</a>
             {outlet.phone ? <a href={`tel:${outlet.phone}`} className="font-semibold text-white bk-pill">{outlet.phone}</a> : null}
           </p>
+          {services.length ? (
+            <ul className="mt-6 flex flex-wrap gap-2 text-xs font-semibold text-white sm:text-sm">
+              <li className="rounded-full bg-white px-3 py-1.5 text-zinc-950">{t("from")} {rm(Math.min(...services.map((x) => x.price_cents)))}{services.some((x) => x.per_person) ? ` ${t("per_person")}` : ""}</li>
+              <li className="rounded-full border border-white/30 px-3 py-1.5">{todayHours.length ? `${t("opening_hours")}: ${todayHours.map(([o, c]) => `${fmtTime(o)} - ${fmtTime(c)}`).join(", ")}` : t("closed")}</li>
+              {services.some((x) => x.per_person) ? <li className="rounded-full border border-white/30 px-3 py-1.5">{Math.min(...services.filter((x) => x.per_person).map((x) => x.min_pax))} to {Math.max(...services.filter((x) => x.per_person).map((x) => x.max_pax))} pax</li> : null}
+              <li className="rounded-full border border-white/30 px-3 py-1.5">Free cancellation up to {outlet.cancel_hours} hours before</li>
+            </ul>
+          ) : null}
         </div>
       </section>
+      {photos.length ? (
+        <section aria-label={t("gallery")} className="border-b border-zinc-200 bg-zinc-950 dark:border-zinc-800">
+          <ul className="mx-auto flex max-w-6xl snap-x gap-2 overflow-x-auto px-4 py-3 sm:px-6">
+            {photos.map((g) => (
+              <li key={g.src} className="relative h-28 w-44 shrink-0 snap-start overflow-hidden rounded-xl bg-zinc-900 sm:h-36 sm:w-56">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={g.src} alt={g.alt ?? ""} loading="lazy" className="h-full w-full object-cover" />
+                {g.alt ? <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-zinc-950/90 to-transparent px-2.5 pb-2 pt-6 text-xs font-bold text-white">{g.alt}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <div className="mx-auto grid max-w-6xl gap-8 px-4 py-8 sm:px-6 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div id="book" className="min-w-0 scroll-mt-24">
@@ -83,11 +106,11 @@ export default async function VenuePage({ params, searchParams }: Props) {
             <div className="bk-card text-sm">This venue is not taking online bookings yet.</div>
           ) : (
             <>
-              <h2 className="bk-h2">1. {t("choose_service")}</h2>
+              <h2 className="bk-h2"><span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">1</span>{t("choose_service")}</h2>
               <div className="mt-3 grid gap-2 sm:grid-cols-2">
                 {services.map((s) => (
                   <Link key={s.id} href={href({ service: s.id })} scroll={false} aria-current={s.id === service.id}
-                    className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${s.id === service.id ? "border-blue-600 bg-blue-50 dark:bg-blue-950" : "border-zinc-200 hover:border-zinc-400 dark:border-zinc-800"}`}>
+                    className={`flex items-center justify-between rounded-xl border px-4 py-3 text-sm ${s.id === service.id ? "border-blue-600 bg-blue-50 shadow-md shadow-blue-600/10 dark:bg-blue-950" : "bk-lift border-zinc-200 dark:border-zinc-800"}`}>
                     <span>
                       <span className="block font-semibold text-zinc-950 dark:text-white">{s.name}</span>
                       <span className="bk-muted block text-xs">{s.duration_min} min{s.per_person ? ` · ${s.min_pax} to ${s.max_pax} pax` : ""}</span>{s.description ? <span className="bk-muted mt-1 block text-xs leading-snug">{s.description}</span> : null}
@@ -97,7 +120,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
                 ))}
               </div>
 
-              <h2 className="bk-h2 mt-8">2. {t("choose_day")}</h2>
+              <h2 className="bk-h2 mt-8"><span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">2</span>{t("choose_day")}</h2>
               <div className="mt-3 flex gap-2 overflow-x-auto pb-2">
                 {days.map((d) => (
                   <Link key={d} href={href({ date: d })} scroll={false} aria-current={d === date}
@@ -126,7 +149,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="service" value={service.id} />
                 <input type="hidden" name="date" value={date} />
-                <h2 className="bk-h2">3. {t("choose_time")} <span className="bk-muted text-sm font-medium">· {fmtDate(date)}</span></h2>
+                <h2 className="bk-h2"><span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">3</span>{t("choose_time")} <span className="bk-muted text-sm font-medium">· {fmtDate(date)}</span></h2>
                 {slots.length ? (
                   <fieldset className="mt-3 space-y-4">
                     <legend className="sr-only">{t("choose_time")}</legend>
@@ -171,7 +194,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
                         </div>
                       </>
                     ) : null}
-                    <h2 className="bk-h2 mt-8">4. {t("your_details")}</h2>
+                    <h2 className="bk-h2 mt-8"><span className="mr-2 inline-flex h-6 w-6 items-center justify-center rounded-full bg-blue-600 text-xs font-bold text-white">4</span>{t("your_details")}</h2>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       {service.per_person ? (
                         <Field label={t("pax_label")} hint={`${rm(slots[0].cents)} ${t("per_person")}${uniform ? "" : ", by time"}`} className="sm:col-span-2">
@@ -220,21 +243,6 @@ export default async function VenuePage({ params, searchParams }: Props) {
               ) : null}
             </>
           )}
-
-          {Array.isArray(outlet.gallery) && outlet.gallery.length ? (
-            <section className="mt-12">
-              <h2 className="bk-h2">{t("gallery")}</h2>
-              <ul className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {(outlet.gallery as { src: string; alt?: string }[]).slice(0, 18).map((g) => (
-                  <li key={g.src} className="overflow-hidden rounded-xl bg-zinc-100 dark:bg-zinc-900">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={g.src} alt={g.alt ?? ""} loading="lazy" className="aspect-[4/3] h-full w-full object-cover" />
-                    {g.alt ? <p className="px-3 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-300">{g.alt}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
 
           {reviews.length ? (
             <section className="mt-12">

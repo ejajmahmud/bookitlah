@@ -193,6 +193,57 @@ html {
   background-size: 100% 46rem;
   background-repeat: no-repeat;
 }
+/* Home hero: venue photos crossfade slowly behind the headline. */
+.bk-slide {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  animation: bk-slide 28s linear infinite;
+}
+@keyframes bk-slide {
+  0% { opacity: 0; transform: scale(1.03); }
+  4% { opacity: 1; }
+  25% { opacity: 1; }
+  30% { opacity: 0; transform: scale(1.1); }
+  100% { opacity: 0; transform: scale(1.1); }
+}
+.bk-hero-shade {
+  background-image: linear-gradient(90deg, rgb(9 9 11 / 0.9) 0%, rgb(9 9 11 / 0.68) 42%, rgb(10 16 40 / 0.38) 100%), linear-gradient(180deg, transparent 55%, rgb(9 9 11 / 0.75) 100%);
+}
+/* Scroll reveal, added by the Reveal component only when motion is welcome. */
+.bk-reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.7s var(--bk-ease), transform 0.7s var(--bk-ease);
+}
+.bk-reveal.bk-reveal-in {
+  opacity: 1;
+  transform: none;
+}
+/* A photo tile: the picture drifts in slightly on hover. */
+.bk-tile img {
+  transition: transform 0.7s var(--bk-ease);
+}
+.bk-tile:hover img {
+  transform: scale(1.05);
+}
+@media (prefers-reduced-motion: reduce) {
+  .bk-slide {
+    animation: none;
+  }
+  .bk-slide:first-child {
+    opacity: 1;
+  }
+  .bk-tile img {
+    transition: none;
+  }
+  .bk-tile:hover img {
+    transform: none;
+  }
+}
 /* Dark closing panel. */
 .bk-deep {
   background-image: radial-gradient(44rem 26rem at 100% 0%, rgb(61 120 243 / 0.42), transparent 62%), linear-gradient(135deg, #090b14 0%, #0c1633 55%, #12296a 100%);
