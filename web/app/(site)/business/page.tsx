@@ -1,9 +1,12 @@
 import { Arrow, CalendarMock, ClosingMock, ComparisonGraphic, eyebrowCls, h1Cls, h3Cls, leadCls, PosMock, RevenueInfographic, SectionHead, sectionCls, Tick, TicketMock, wrapCls } from "@/components/illustrations";
 import { PLANS, TRIAL_DAYS } from "@/lib/plans";
+import { soon } from "@/lib/live";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
 export const metadata = { title: "For business", description: "Bookings, counter sales and staff in one system for sports venues, barbershops, gaming centres and salons." };
+
+export const dynamic = "force-dynamic";
 
 const WHO = [
   ["Sports venues", "Futsal, badminton and pickleball courts, by the hour.", "/images/venues/badminton.jpg"],
@@ -198,7 +201,7 @@ export default function Business() {
                   {j.items.map(([title, text, tag]) => (
                     <div key={title}>
                       <dt className="flex flex-wrap items-center gap-2 text-base font-bold text-zinc-950 dark:text-white">
-                        {title}
+                        {soon(title)}
                         {tag ? <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-bold leading-none text-blue-700 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-300">{tag}</span> : null}
                       </dt>
                       <dd className="bk-muted mt-1.5 text-sm leading-relaxed">{text}</dd>
@@ -239,7 +242,7 @@ export default function Business() {
               <p className="mt-4 flex items-baseline gap-2"><span className="text-3xl font-extrabold tracking-tight text-zinc-950 dark:text-white">{p.price}</span><span className="bk-muted text-sm">a month</span></p>
               <ul className="mt-6 flex-1 space-y-2.5 text-sm text-zinc-800 dark:text-zinc-200">
                 {p.points.map((x) => (
-                  <li key={x} className="flex items-start gap-2.5"><Tick className="mt-0.5 text-blue-600 dark:text-blue-400" />{x}</li>
+                  <li key={x} className="flex items-start gap-2.5"><Tick className="mt-0.5 text-blue-600 dark:text-blue-400" />{soon(x)}</li>
                 ))}
               </ul>
             </article>

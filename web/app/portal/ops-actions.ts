@@ -5,7 +5,7 @@ import { q, q1 } from "@/lib/db";
 import { emit } from "@/lib/events";
 import { back, str } from "@/lib/form";
 import { offerWaitlist, sendBookingConfirmation, sendCancellation, sendMoved } from "@/lib/messages";
-import { refundPayment } from "@/lib/payments";
+import { refundPayment, creditCommission } from "@/lib/payments";
 import { atLeast, audit, portalCtx } from "@/lib/session";
 import { isDate, parseHhmm, toCents } from "@/lib/util";
 import { revalidatePath } from "next/cache";
@@ -155,7 +155,7 @@ export async function refundAction(fd: FormData) {
   if (str(fd, "op") === "manual") {
     if (!atLeast(ctx, "owner")) back("/portal/refunds", { err: "Only the owner can confirm a refund made outside the system." });
     await q("UPDATE payments SET status = 'refunded' WHERE id = $1", [pay.id]);
-    await q("DELETE FROM commissions WHERE payment_id = $1 AND sub_invoice_id IS NULL", [pay.id]);
+    await creditCommission({ query: q }, pay.id);
     if (pay.booking_id) await q("UPDATE bookings SET paid_cents = GREATEST(0, paid_cents - $2) WHERE id = $1", [pay.booking_id, pay.amount_cents]);
     await audit(ctx, "refund.manual", `${pay.amount_cents} sen, payment ${pay.id}`);
     back("/portal/refunds", { ok: "Marked as refunded." });

@@ -32,7 +32,7 @@ export default async function Launch() {
               {cta}
               <span className="inline-flex items-center gap-2 text-sm font-bold text-zinc-950 dark:text-white">
                 <span className={`h-2 w-2 rounded-full ${available ? "bg-blue-600" : "bg-zinc-400"}`} aria-hidden="true" />
-                {available ? `${s.totalLeft} places open now` : "All open places are taken for now"}
+                {available ? `${s.totalLeft} places open now` : s.open ? "All open places are taken for now" : "Sign-ups open soon"}
               </span>
             </div>
           </div>
@@ -41,11 +41,12 @@ export default async function Launch() {
             <p className="bk-muted mt-1.5 text-sm leading-relaxed">For the first 60 venues only: 15 places for each type, opened in rounds. Terms and conditions apply.</p>
             <dl className="mt-6 grid grid-cols-2 gap-px overflow-hidden rounded-2xl border border-zinc-200 bg-zinc-200 dark:border-zinc-700 dark:bg-zinc-700">
               {(Object.keys(GROUPS) as Group[]).map((g) => {
-                const left = s.open ? s.places[g].left : 0;
+                const left = s.places[g].left;
+                const on = s.open && left > 0;
                 return (
                   <div key={g} className="flex flex-col-reverse justify-end bg-white p-4 sm:p-5 dark:bg-zinc-950">
-                    <dt className="mt-2 text-sm font-bold leading-snug text-zinc-950 dark:text-white">{GROUPS[g]}<span className="bk-muted mt-0.5 block text-xs font-medium">{left > 0 ? "places open now" : "open places taken"}</span></dt>
-                    <dd className={`text-4xl font-extrabold tabular-nums tracking-tight ${left > 0 ? "text-blue-600 dark:text-blue-400" : "text-zinc-400 dark:text-zinc-600"}`}>{left}</dd>
+                    <dt className="mt-2 text-sm font-bold leading-snug text-zinc-950 dark:text-white">{GROUPS[g]}<span className="bk-muted mt-0.5 block text-xs font-medium">{on ? "places open now" : s.open ? "open places taken" : "places, opening soon"}</span></dt>
+                    <dd className={`text-4xl font-extrabold tabular-nums tracking-tight ${on ? "text-blue-600 dark:text-blue-400" : "text-zinc-400 dark:text-zinc-600"}`}>{left}</dd>
                   </div>
                 );
               })}
@@ -128,7 +129,7 @@ export default async function Launch() {
           <p className="bk-muted mt-6 max-w-3xl text-sm leading-relaxed">Taking more than about RM5,000 a month in online bookings? Paying for Pro at RM149 with 2% capped at RM100 works out cheaper, and you can move to it at any time with no exit fee. <Link className="bk-link" href="/pricing">See packages</Link>.</p>
           <div className="mt-10 flex flex-wrap items-center justify-between gap-x-10 gap-y-6 rounded-3xl bg-zinc-950 px-6 py-10 sm:px-12 dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
             <div className="min-w-0 max-w-xl">
-              <p className="text-balance text-2xl font-extrabold tracking-tight text-white sm:text-3xl">{available ? `${s.totalLeft} founding places open now` : "All open places are taken for now"}</p>
+              <p className="text-balance text-2xl font-extrabold tracking-tight text-white sm:text-3xl">{available ? `${s.totalLeft} founding places open now` : s.open ? "All open places are taken for now" : "Sign-ups open soon"}</p>
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">{available ? "First 60 venues only. Terms and conditions apply." : "Leave your details and we will tell you when the next round opens."}</p>
             </div>
             {available ? (

@@ -10,7 +10,7 @@ import { requireHq } from "@/lib/session";
 import { myNow, rm } from "@/lib/util";
 import Link from "next/link";
 import { logoutAction } from "../auth/actions";
-import { GROUPS, type Group, launchState, launchVenues } from "@/lib/launch";
+import { GROUPS, type Group, launchState, launchVenues, minPaidMonths } from "@/lib/launch";
 import { LAUNCH_INACTIVE_DAYS } from "@/lib/plans";
 import { impersonateAction, launchSettingAction, markReturnedAction, releasePlaceAction, setPublishedAction, updateBusinessAction } from "./actions";
 
@@ -100,6 +100,12 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
             <form action={launchSettingAction}><input type="hidden" name="op" value={launch.open ? "close" : "open"} /><Submit className="bk-btn-ghost bk-btn-sm">{launch.open ? "Close sign-ups" : "Open sign-ups"}</Submit></form>
             <form action={launchSettingAction}><input type="hidden" name="op" value={launch.round === 1 ? "round2" : "round1"} /><Submit className="bk-btn-ghost bk-btn-sm" confirm={launch.round === 1 ? "Open the other 40 places (15 per group)?" : "Go back to 5 places per group?"}>{launch.round === 1 ? "Open the other 40 places" : "Back to round one"}</Submit></form>
           </div>}>
+          <form action={launchSettingAction} className="mb-4 flex flex-wrap items-end gap-2 text-sm">
+            <input type="hidden" name="op" value="minterm" />
+            <label className="flex flex-col gap-1"><span className="font-semibold">Minimum paid months after leaving the free year early</span><input name="months" type="number" min={0} max={24} defaultValue={await minPaidMonths()} className="bk-input !w-28" /></label>
+            <Submit className="bk-btn-ghost bk-btn-sm">Save</Submit>
+            <span className="bk-muted text-xs">0 means no minimum. A venue that cancels inside the period is invoiced its package price for each month left.</span>
+          </form>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {(Object.keys(GROUPS) as Group[]).map((g) => <div key={g} className="rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800"><p className="font-semibold">{GROUPS[g]}</p><p className="bk-muted text-xs">{launch.places[g].taken} taken, {launch.places[g].left} open now, 15 in total</p></div>)}
           </div>

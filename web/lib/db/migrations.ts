@@ -565,4 +565,20 @@ ALTER TABLE businesses ADD COLUMN invoice_footer TEXT NOT NULL DEFAULT '';
 ALTER TABLE businesses ADD COLUMN invoice_terms_days INT NOT NULL DEFAULT 14
 `,
   },
+  {
+    id: "009_action_plan",
+    sql: `
+ALTER TABLE businesses ADD COLUMN min_term_until TIMESTAMPTZ;
+CREATE TABLE commission_credits (
+  id ${ID},
+  business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  outlet_id TEXT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+  payment_id TEXT NOT NULL UNIQUE REFERENCES payments(id) ON DELETE CASCADE,
+  cents INT NOT NULL,
+  sub_invoice_id TEXT,
+  created_at ${TS}
+);
+CREATE INDEX commission_credits_open ON commission_credits(business_id) WHERE sub_invoice_id IS NULL;
+`,
+  },
 ];

@@ -1,6 +1,6 @@
 import { CopyButton, Submit } from "@/components/client";
 import { Badge, Card, Field, Notice, PageHeader, TableWrap } from "@/components/ui";
-import { q } from "@/lib/db";
+import { q, q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { atLeast, portalCtx } from "@/lib/session";
 import { appUrl } from "@/lib/util";
@@ -14,6 +14,8 @@ export default async function Settings({ searchParams }: { searchParams: Search 
   const o = ctx.outlet;
   const owner = atLeast(ctx, "owner");
   const log = owner ? await q<any>("SELECT * FROM audit_log WHERE business_id = $1 ORDER BY created_at DESC LIMIT 40", [ctx.business.id]) : [];
+  const proven = o.gateway_active ? Boolean(await q1("SELECT 1 AS x FROM payments WHERE outlet_id = $1 AND online AND purpose = 'booking' AND status IN ('paid','refund_due','refunded') LIMIT 1", [o.id])) : false;
+  const hitpay = !o.gateway_active ? "none" : proven ? "connected" : "checking";
   const feed = `${appUrl()}/api/ics/outlet/${o.ics_token}.ics`;
   return (
     <>
@@ -49,7 +51,23 @@ export default async function Settings({ searchParams }: { searchParams: Search 
               <Submit>Upload</Submit>
             </form>
           </Card>
-          <Card title="Online deposits" sub="Deposits by DuitNow QR and FPX go straight into your own HitPay account." actions={o.gateway_active ? <Badge tone="green">Active</Badge> : <Badge tone="amber">Not activated</Badge>}>
+          <Card title="Online deposits" sub="Deposits by DuitNow QR and FPX go straight into your own HitPay account." actions={hitpay === "connected" ? <Badge tone="green">Connected</Badge> : hitpay === "checking" ? <Badge tone="blue">Checking</Badge> : <Badge tone="amber">Not connected</Badge>}>
+            <div className="mb-4 rounded-xl bg-zinc-50 p-4 text-sm leading-relaxed text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">
+              {hitpay === "connected" ? (
+                <p><strong className="text-zinc-950 dark:text-white">Connected.</strong> A customer has paid online and the booking was confirmed. Nothing more to do.</p>
+              ) : hitpay === "checking" ? (
+                <p><strong className="text-zinc-950 dark:text-white">Checking.</strong> HitPay accepted your keys, but no customer payment has come through yet. Next: open your booking page on a phone, book a slot and pay it. When the ticket shows as paid, this turns to Connected.</p>
+              ) : (
+                <>
+                  <p><strong className="text-zinc-950 dark:text-white">Not connected.</strong> Customers pay at the counter until you connect HitPay. HitPay is the licensed payment company that collects DuitNow QR and FPX payments and pays them into your bank account. BookItLah never holds your money.</p>
+                  <ol className="mt-2 list-decimal space-y-1 pl-5">
+                    <li>Open an account at hitpayapp.com and finish its verification. Have ready your SSM registration, the owner's IC and your business bank account details.</li>
+                    <li>In HitPay, go to Payment Gateway, API Keys, and copy the API key and the salt.</li>
+                    <li>Paste both below.</li>
+                  </ol>
+                </>
+              )}
+            </div>
             {owner ? (
               <>
                 <form action={saveGatewayAction} className="space-y-3">

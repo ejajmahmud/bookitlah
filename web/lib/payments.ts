@@ -277,10 +277,24 @@ export async function refundPayment(paymentId: string) {
   await tx(async (db) => {
     await db.query("UPDATE payments SET status = 'refunded' WHERE id = $1", [pay.id]);
     // Commission already invoiced stays on that invoice; only unbilled commission is removed.
-    await db.query("DELETE FROM commissions WHERE payment_id = $1 AND sub_invoice_id IS NULL", [pay.id]);
+    await creditCommission(db, pay.id);
     if (pay.booking_id) await db.query("UPDATE bookings SET paid_cents = GREATEST(0, paid_cents - $2) WHERE id = $1", [pay.booking_id, pay.amount_cents]);
   });
   return true;
+}
+
+/**
+ * A refunded payment gives its commission back: commission not yet invoiced is removed,
+ * and commission already invoiced is recorded as a credit that comes off the venue's next commission invoice.
+ */
+export async function creditCommission(db: Queryable, paymentId: string) {
+  await db.query("DELETE FROM commissions WHERE payment_id = $1 AND sub_invoice_id IS NULL", [paymentId]);
+  await db.query(
+    `INSERT INTO commission_credits (business_id, outlet_id, payment_id, cents)
+     SELECT business_id, outlet_id, payment_id, fee_cents FROM commissions WHERE payment_id = $1 AND fee_cents > 0
+     ON CONFLICT (payment_id) DO NOTHING`,
+    [paymentId]
+  );
 }
 
 /** Start checkout for a subscription invoice, paid to Zylax. */

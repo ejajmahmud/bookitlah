@@ -40,7 +40,14 @@ export async function raiseInvoice(business: any) {
         [business.id, inv.id, today.slice(0, 7)]
       )
     )[0].s;
-    return (await db.query<any>("UPDATE sub_invoices SET commission_cents = $2, total_cents = plan_cents + $2 WHERE id = $1 RETURNING *", [inv.id, com]))[0];
+    // Credits from refunded bookings come off the commission. A credit larger than what is owed waits for a later invoice.
+    let net = com;
+    for (const c of await db.query<any>("SELECT id, cents FROM commission_credits WHERE business_id = $1 AND sub_invoice_id IS NULL ORDER BY created_at", [business.id])) {
+      if (c.cents > net) continue;
+      net -= c.cents;
+      await db.query("UPDATE commission_credits SET sub_invoice_id = $2 WHERE id = $1", [c.id, inv.id]);
+    }
+    return (await db.query<any>("UPDATE sub_invoices SET commission_cents = $2, total_cents = plan_cents + $2 WHERE id = $1 RETURNING *", [inv.id, net]))[0];
   });
 }
 

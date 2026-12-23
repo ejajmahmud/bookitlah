@@ -1,7 +1,7 @@
 import { Submit } from "@/components/client";
 import { Field, Notice } from "@/components/ui";
 import { availability, depositFor, intervalsFor, MAX_ADVANCE_DAYS } from "@/lib/booking";
-import { q1 } from "@/lib/db";
+import { q, q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { DAY_NAMES, getLang, tr } from "@/lib/i18n";
 import { hasFeature } from "@/lib/plans";
@@ -40,11 +40,19 @@ export default async function VenuePage({ params, searchParams }: Props) {
   const today = myNow().date;
   const service = services.find((s) => s.id === p.service) ?? services[0];
   const date = isDate(p.date) && p.date >= today && p.date <= addDays(today, MAX_ADVANCE_DAYS) ? p.date : today;
-  const slots = service ? await availability(outlet, service, date, business) : [];
+  const allSlots = service ? await availability(outlet, service, date, business) : [];
+  // Barbershops and salons: the customer may ask for a named person, and then sees only that person's free times.
+  const people = service && (outlet.category === "barber" || outlet.category === "salon")
+    ? (await q<any>("SELECT id, name, kind FROM resources WHERE outlet_id = $1 AND active ORDER BY sort, name", [outlet.id])).filter((r) => !service.resource_kind || r.kind === service.resource_kind)
+    : [];
+  const who = people.length > 1 && people.length <= 12 ? people.find((r) => r.id === p.with) : undefined;
+  const slots = who ? allSlots.filter((x) => x.free.includes(who.id)) : allSlots;
+  const uniform = slots.length > 0 && slots.every((x) => x.cents === slots[0].cents && x.peak === 0);
+  const PARTS = [["part_morning", 0, 720], ["part_afternoon", 720, 1020], ["part_evening", 1020, 1441]] as const;
   const user = await currentUser();
   const me = user ? await q1<any>("SELECT name, phone, email FROM users WHERE id = $1", [user.id]) : null;
   const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
-  const href = (over: Record<string, string>) => `/v/${slug}?${new URLSearchParams({ service: service?.id ?? "", date, ...over })}#book`;
+  const href = (over: Record<string, string>) => `/v/${slug}?${new URLSearchParams({ service: service?.id ?? "", date, ...(who ? { with: who.id } : {}), ...over })}#book`;
   const exampleDeposit = service ? depositFor(outlet, slots[0]?.cents ?? service.price_cents, business) : 0;
   const growth = hasFeature(business, "growth");
   const hasPromo = !!(await q1("SELECT 1 AS x FROM promo_codes WHERE outlet_id = $1 AND active LIMIT 1", [outlet.id]));
@@ -101,23 +109,48 @@ export default async function VenuePage({ params, searchParams }: Props) {
                 ))}
               </div>
 
+              {people.length > 1 && people.length <= 12 ? (
+                <>
+                  <h2 className="bk-h2 mt-8">{t("choose_person")}</h2>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {[{ id: "", name: t("anyone") }, ...people].map((r) => {
+                      const on = (who?.id ?? "") === r.id;
+                      return <Link key={r.id || "any"} href={href({ with: r.id })} scroll={false} aria-current={on} className={`rounded-full border px-4 py-2 text-sm font-semibold ${on ? "border-blue-600 bg-blue-600 text-white" : "border-zinc-200 text-zinc-700 hover:border-zinc-400 dark:border-zinc-800 dark:text-zinc-300"}`}>{r.name}</Link>;
+                    })}
+                  </div>
+                </>
+              ) : null}
+
               <form action={bookAction} className="mt-8">
+                {who ? <input type="hidden" name="resource" value={who.id} /> : null}
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="service" value={service.id} />
                 <input type="hidden" name="date" value={date} />
                 <h2 className="bk-h2">3. {t("choose_time")} <span className="bk-muted text-sm font-medium">· {fmtDate(date)}</span></h2>
                 {slots.length ? (
-                  <fieldset className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+                  <fieldset className="mt-3 space-y-4">
                     <legend className="sr-only">{t("choose_time")}</legend>
-                    {slots.map((s) => (
-                      <label key={s.start} className="cursor-pointer">
-                        <input type="radio" name="start" value={s.start} required className="peer sr-only" />
-                        <span className="block rounded-xl border border-zinc-200 px-2 py-2.5 text-center text-sm peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-blue-600 hover:border-zinc-400 dark:border-zinc-800">
-                          <span className="block font-bold">{fmtTime(s.start)}</span>
-                          <span className="block text-xs opacity-80">{rm(s.cents)}{s.peak > 0 ? ` · ${t("peak")}` : s.peak < 0 ? ` · ${t("off_peak")}` : ""}</span>
-                        </span>
-                      </label>
-                    ))}
+                    {uniform ? <p className="text-sm font-bold text-zinc-950 dark:text-white">{rm(slots[0].cents)} <span className="bk-muted font-medium">{t("per_slot")}</span></p> : null}
+                    {PARTS.map(([key, from, to]) => {
+                      const part = slots.filter((x) => x.start >= from && x.start < to);
+                      if (!part.length) return null;
+                      return (
+                        <div key={key}>
+                          <p className="bk-muted text-xs font-bold uppercase tracking-wide">{t(key)}</p>
+                          <div className="mt-2 grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5">
+                            {part.map((x) => (
+                              <label key={x.start} className="cursor-pointer">
+                                <input type="radio" name="start" value={x.start} required className="peer sr-only" />
+                                <span className="block rounded-xl border border-zinc-200 px-2 py-2.5 text-center text-sm peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-white peer-focus-visible:ring-2 peer-focus-visible:ring-blue-600 hover:border-zinc-400 dark:border-zinc-800">
+                                  <span className="block font-bold">{fmtTime(x.start)}</span>
+                                  {uniform ? null : <span className="block text-xs opacity-80">{rm(x.cents)}{x.peak > 0 ? ` · ${t("peak")}` : x.peak < 0 ? ` · ${t("off_peak")}` : ""}</span>}
+                                </span>
+                              </label>
+                            ))}
+                          </div>
+                        </div>
+                      );
+                    })}
                   </fieldset>
                 ) : (
                   <p className="bk-muted mt-3 text-sm">{t("none_free")}</p>
@@ -154,7 +187,10 @@ export default async function VenuePage({ params, searchParams }: Props) {
                       )}
                       <p className="bk-muted mt-1 text-xs">Free cancellation up to {outlet.cancel_hours} hours before your slot.</p>
                     </div>
-                    <Submit className="bk-btn mt-4 w-full !py-3 sm:w-auto sm:!px-8">{business.plan === "launch" ? "Confirm and pay" : exampleDeposit > 0 ? t("confirm_pay") : t("confirm")}</Submit>
+                    <div className="sticky bottom-0 z-10 -mx-4 mt-4 flex items-center justify-between gap-3 border-t border-zinc-200 bg-white px-4 py-3 sm:static sm:mx-0 sm:justify-start sm:border-0 sm:bg-transparent sm:p-0 dark:border-zinc-800 dark:bg-zinc-950">
+                      <p className="min-w-0 text-sm sm:hidden"><span className="block truncate font-bold text-zinc-950 dark:text-white">{service.name}</span><span className="bk-muted block truncate text-xs">{fmtDate(date)}{uniform ? ` · ${rm(slots[0].cents)}` : ""}</span></p>
+                      <Submit className="bk-btn shrink-0 !py-3 sm:!px-8">{business.plan === "launch" ? "Confirm and pay" : exampleDeposit > 0 ? t("confirm_pay") : t("confirm")}</Submit>
+                    </div>
                   </>
                 ) : null}
               </form>

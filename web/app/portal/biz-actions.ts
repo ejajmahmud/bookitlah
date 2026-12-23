@@ -3,7 +3,7 @@
 import { rateLimit } from "@/lib/accounts";
 import { askAssistant } from "@/lib/ai";
 import { changePlan, dropPlanFees, raiseInvoice, runBilling } from "@/lib/billing";
-import { exitLaunchEarly, leaveLaunch } from "@/lib/launch";
+import { exitLaunchEarly, exitMinTermEarly, leaveLaunch, startMinTerm } from "@/lib/launch";
 import { q, q1, tx } from "@/lib/db";
 import { back, bool, int, str } from "@/lib/form";
 import { safeWebhookUrl } from "@/lib/events";
@@ -230,9 +230,10 @@ export async function changePlanAction(fd: FormData) {
     if (str(fd, "confirm_leave") !== "on") back("/portal/billing", { err: "Tick the box to confirm you are leaving the founding venue offer. This cannot be reversed." });
     await leaveLaunch(ctx.business.id, plan, "now");
     await q("UPDATE businesses SET billing_cycle = $2 WHERE id = $1", [ctx.business.id, cycle]);
+    const minMonths = await startMinTerm(ctx.business.id);
     await runBilling();
-    await audit(ctx, "launch.left_early", `moved to ${plan} ${cycle}`);
-    back("/portal/billing", { ok: "You are now on a paid package with the 2% rate. Your first invoice is ready below." });
+    await audit(ctx, "launch.left_early", `moved to ${plan} ${cycle}${minMonths ? `, minimum ${minMonths} months` : ""}`);
+    back("/portal/billing", { ok: `You are now on a paid package with the 2% rate. Your first invoice is ready below.${minMonths ? ` The minimum period is ${minMonths} months from today.` : ""}` });
   }
   const how = await changePlan(ctx.business.id, plan, cycle);
   await audit(ctx, "plan.changed", `${plan} ${cycle} (${how})`);
@@ -272,6 +273,7 @@ export async function cancelSubscriptionAction() {
   await q("UPDATE businesses SET status = 'cancelled', pending_plan = NULL, pending_cycle = NULL WHERE id = $1", [ctx.business.id]);
   // The subscription fee is dropped, but commission already earned and an early exit fee stay payable.
   await dropPlanFees(ctx.business.id);
-  await audit(ctx, "subscription.cancelled");
-  back("/portal/billing", { ok: "Your subscription is cancelled. Your data is kept, and you can restart anytime." });
+  const owed = await exitMinTermEarly(ctx.business.id);
+  await audit(ctx, "subscription.cancelled", owed ? `inside the minimum period: ${owed.months} months, ${owed.fee} sen, invoice ${owed.invoice.number}` : "");
+  back("/portal/billing", { ok: owed ? `Your subscription is cancelled. Invoice ${owed.invoice.number} covers the ${owed.months} month${owed.months === 1 ? "" : "s"} left in your minimum period.` : "Your subscription is cancelled. Your data is kept, and you can restart anytime." });
 }

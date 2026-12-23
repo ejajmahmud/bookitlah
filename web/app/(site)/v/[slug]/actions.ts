@@ -42,6 +42,7 @@ export async function bookAction(fd: FormData) {
       addonIds: fd.getAll("addon").map(String).slice(0, 10),
       notes: str(fd, "notes", 300),
       promoCode: str(fd, "promo", 40),
+      resourceId: str(fd, "resource", 60) || null,
     });
   } catch (e) {
     if (e instanceof BookingError) {

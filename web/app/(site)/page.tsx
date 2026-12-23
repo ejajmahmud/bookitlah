@@ -1,5 +1,6 @@
 import { Arrow, BookingFlowGraphic, CalendarMock, eyebrowCls, h1Cls, h2Cls, h3Cls, leadCls, PhoneScreen, PosMock, SectionHead, sectionCls, Tick, TicketMock, wrapCls } from "@/components/illustrations";
 import { getLang, tr } from "@/lib/i18n";
+import { soon } from "@/lib/live";
 import { categoryCounts, listVenues } from "@/lib/public";
 import Link from "next/link";
 import { VenueCard } from "./venue-card";
@@ -13,7 +14,10 @@ const CATS = [
   { id: "salon", key: "cat_salon", img: "/images/venues/salon-2.jpg" },
 ] as const;
 
-const PROMISES = ["Live slots, not a request form", "Deposit by DuitNow QR or FPX", "QR ticket sent by email"];
+const PROMISES = ["Live slots, not a request form", "Pay by DuitNow QR or FPX", "QR ticket sent by email"];
+const OWNER_PROMISES = ["Live slots that cannot be sold twice", "Payment by DuitNow QR or FPX", "From RM79 a month, with a 14-day free trial"];
+/** Until this many venues are live, the home page speaks to venue owners first. */
+const OWNER_FIRST_BELOW = 10;
 
 const OWNER_FACTS: [string, string][] = [
   ["RM79", "a month for Starter, with no setup fee"],
@@ -25,6 +29,9 @@ export default async function Home() {
   const lang = await getLang();
   const t = tr(lang);
   const [venues, counts] = await Promise.all([listVenues({ limit: 6 }), categoryCounts()]);
+  const liveTotal = Object.values(counts).reduce((x, y) => x + y, 0);
+  const ownerFirst = liveTotal < OWNER_FIRST_BELOW;
+  const liveCats = CATS.filter((c) => (counts[c.id] ?? 0) > 0);
   const catLabel = (c: string) => t((`cat_${c}` as any) in { cat_sports: 1, cat_barber: 1, cat_gaming: 1, cat_salon: 1, cat_other: 1 } ? (`cat_${c}` as any) : "cat_sports");
   return (
     <main>
@@ -32,6 +39,24 @@ export default async function Home() {
       <section className="border-b border-zinc-200 dark:border-zinc-800">
         <div className={`${wrapCls} grid items-center gap-12 pb-20 pt-12 sm:pt-16 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:pb-24 lg:pt-20`}>
           <div className="min-w-0">
+            {ownerFirst ? (
+              <>
+            <p className={eyebrowCls}>For sports venues, barbershops, gaming centres and salons</p>
+            <h1 className={`${h1Cls} mt-4`}>Stop managing bookings on WhatsApp.</h1>
+            <p className={`${leadCls} mt-5 max-w-xl`}>BookItLah gives your venue its own booking page with live slots, online payment and a counter POS. Customers book themselves, and the slot is locked the moment they do.</p>
+            <div className="mt-8 flex flex-wrap gap-3">
+              <Link href="/auth/register?as=business" className="bk-btn !px-6 !py-3">Start free trial</Link>
+              <Link href="/business" className="bk-btn-ghost !px-6 !py-3">See how it works</Link>
+            </div>
+            <ul className="mt-6 flex flex-col gap-2 text-sm font-medium text-zinc-700 sm:flex-row sm:flex-wrap sm:gap-x-6 dark:text-zinc-300">
+              {OWNER_PROMISES.map((p) => (
+                <li key={p} className="flex items-center gap-2"><Tick className="text-blue-600 dark:text-blue-400" />{p}</li>
+              ))}
+            </ul>
+            <p className="bk-muted mt-6 text-sm">Here to book a slot? <Link href="/explore" className="bk-link">{t("nav_explore")}</Link></p>
+              </>
+            ) : (
+              <>
             <p className={eyebrowCls}>Sports venues, barbershops, gaming centres and salons</p>
             <h1 className={`${h1Cls} mt-4`}>{t("hero_title")}</h1>
             <p className={`${leadCls} mt-5 max-w-xl`}>{t("hero_sub")}</p>
@@ -51,6 +76,8 @@ export default async function Home() {
                 <li key={p} className="flex items-center gap-2"><Tick className="text-blue-600 dark:text-blue-400" />{p}</li>
               ))}
             </ul>
+              </>
+            )}
           </div>
           <div className="relative mx-auto w-full max-w-lg lg:max-w-none">
             {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -66,14 +93,15 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* Categories */}
+      {/* Categories: only the types that have a live venue */}
+      {liveCats.length ? (
       <section className={`${wrapCls} ${sectionCls}`}>
         <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
           <h2 className={h2Cls}>{t("browse")}</h2>
           <Link href="/explore" className="bk-link inline-flex items-center gap-1.5 text-sm">{t("nav_explore")}<Arrow /></Link>
         </div>
         <div className="mt-8 grid grid-cols-2 gap-4 lg:grid-cols-4 lg:gap-5">
-          {CATS.map((c) => {
+          {liveCats.map((c) => {
             const n = counts[c.id] ?? 0;
             return (
               <Link key={c.id} href={`/explore?category=${c.id}`} className="group relative block aspect-[4/5] overflow-hidden rounded-2xl bg-zinc-900">
@@ -82,13 +110,14 @@ export default async function Home() {
                 <div className="absolute inset-0 bg-gradient-to-t from-zinc-950/90 via-zinc-950/20 to-transparent" />
                 <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
                   <p className="text-base font-bold text-white sm:text-lg">{t(c.key)}</p>
-                  <p className="mt-0.5 text-xs font-medium text-zinc-200">{n > 0 ? `${n} ${t("venues_count")}` : "Opening soon"}</p>
+                  <p className="mt-0.5 text-xs font-medium text-zinc-200">{`${n} ${n === 1 ? t("venue_one") : t("venues_count")}`}</p>
                 </div>
               </Link>
             );
           })}
         </div>
       </section>
+      ) : null}
 
       {/* Featured venues, or an intentional state while the first venues are setting up */}
       <section className={`${wrapCls} pb-16 sm:pb-24`}>
@@ -158,8 +187,8 @@ export default async function Home() {
             <div>
               <h3 className={h3Cls}>And the rest of the working day</h3>
               <ul className="mt-5 grid gap-x-8 gap-y-3 text-sm font-medium text-zinc-800 sm:grid-cols-2 dark:text-zinc-200">
-                {["Your own booking page and link", "Deposits by DuitNow QR and FPX", "Invoices emailed to the customer", "Inventory with low stock flags", "Promo codes and repeat bookings", "Refunds in one queue", "Cash closing at the end of the day", "Reports and exports", "Staff accounts with their own sign in", "WhatsApp bot and reminders, in Pro"].map((x) => (
-                  <li key={x} className="flex items-start gap-2.5"><Tick className="mt-0.5 text-blue-600 dark:text-blue-400" />{x}</li>
+                {["Your own booking page and link", "Payment by DuitNow QR and FPX", "Invoices emailed to the customer", "Inventory with low stock flags", "Promo codes and repeat bookings", "Refunds in one queue", "Cash closing at the end of the day", "Reports and exports", "Staff accounts with their own sign in", "WhatsApp bot and reminders, in Pro"].map((x) => (
+                  <li key={x} className="flex items-start gap-2.5"><Tick className="mt-0.5 text-blue-600 dark:text-blue-400" />{soon(x)}</li>
                 ))}
               </ul>
             </div>

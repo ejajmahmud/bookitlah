@@ -4,7 +4,7 @@ import { q, q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { syncPayment } from "@/lib/payments";
 import { COMMISSION_CAP_CENTS, commissionTerms, FEATURE_LABEL, type Feature, LAUNCH_INACTIVE_DAYS, PLANS, planOf, planPriceCents, trialDaysLeft } from "@/lib/plans";
-import { exitFeeCents, launchStatus, monthsLeft } from "@/lib/launch";
+import { exitFeeCents, launchStatus, minPaidMonths, minTermMonthsLeft, monthsLeft } from "@/lib/launch";
 import Link from "next/link";
 import { portalCtx } from "@/lib/session";
 import { myNow, rm } from "@/lib/util";
@@ -28,6 +28,8 @@ export default async function Billing({ searchParams }: { searchParams: Search }
   const due = invoices.find((i) => i.status === "due");
   const launch = b.plan === "launch";
   const terms = commissionTerms(b);
+  const minMonths = launch ? await minPaidMonths() : 0;
+  const owedMonths = !launch && (b.plan === "starter" || b.plan === "pro") ? minTermMonthsLeft(b.min_term_until) : 0;
   const ls = launch ? await launchStatus(b.id) : null;
   const launchDaysLeft = ls?.days_left ?? 0;
   const idleDays = ls?.idle_days ?? 0;
@@ -86,7 +88,7 @@ export default async function Billing({ searchParams }: { searchParams: Search }
           <div className="flex flex-wrap items-center gap-4 lg:col-span-3">
             <label className="flex items-center gap-2 text-sm"><input type="radio" name="cycle" value="monthly" defaultChecked={b.billing_cycle !== "yearly"} /> Pay monthly</label>
             <label className="flex items-center gap-2 text-sm"><input type="radio" name="cycle" value="yearly" defaultChecked={b.billing_cycle === "yearly"} /> Pay yearly, 2 months free on Starter and Pro</label>
-            {launch ? <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="confirm_leave" /> I am leaving the founding venue offer</label> : null}
+            {launch ? <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" name="confirm_leave" /> I am leaving the founding venue offer{minMonths ? `, and I will stay on a paid package for at least ${minMonths} months` : ""}</label> : null}
             <Submit confirm={launch ? "Leave the founding venue offer and start paying today?" : undefined}>{launch ? "Move to this package" : "Save package"}</Submit>
           </div>
         </form>
@@ -98,7 +100,7 @@ export default async function Billing({ searchParams }: { searchParams: Search }
           <TableWrap><table className="bk-table"><thead><tr><th>Outlet</th><th>Paid online by customers</th><th>Commission</th></tr></thead><tbody>
             {com.map((c) => <tr key={c.name}><td className="font-semibold">{c.name}</td><td>{rm(c.base)}</td><td>{rm(c.fee)}{c.fee >= COMMISSION_CAP_CENTS ? " (cap reached)" : ""}</td></tr>)}
           </tbody></table></TableWrap>
-          <p className="bk-muted mt-3 text-xs">Walk-ins, cash and counter sales carry no commission. Each month's commission is added to the following invoice.</p>
+          <p className="bk-muted mt-3 text-xs">Walk-ins, cash and counter sales carry no commission. Each month's commission is added to the following invoice. <Link className="bk-link" href={`/portal/billing/commission?month=${month}`}>Open the full statement</Link></p>
         </Card>
         <Card title="Invoices">
           {invoices.length ? <TableWrap><table className="bk-table"><thead><tr><th>Number</th><th>Period</th><th>Total</th><th>Status</th></tr></thead><tbody>
@@ -107,7 +109,7 @@ export default async function Billing({ searchParams }: { searchParams: Search }
         </Card>
       </div>
       {["active", "trial", "past_due"].includes(b.status) ? (
-        <form action={cancelSubscriptionAction} className="mt-8"><Submit className="bk-btn-danger" confirm={launch ? `End your founding venue agreement early? Online booking stops straight away and an early exit fee of ${rm(exitFeeCents(b.launch_ends_at))} is invoiced (RM149 for each of the ${monthsLeft(b.launch_ends_at)} months left).` : "Cancel your subscription? Online booking stops straight away. Your data is kept."}>{launch ? "End agreement early" : "Cancel subscription"}</Submit></form>
+        <form action={cancelSubscriptionAction} className="mt-8"><Submit className="bk-btn-danger" confirm={launch ? `End your founding venue agreement early? Online booking stops straight away and an early exit fee of ${rm(exitFeeCents(b.launch_ends_at))} is invoiced (RM149 for each of the ${monthsLeft(b.launch_ends_at)} months left).` : owedMonths ? `Cancel your subscription? Online booking stops straight away. You are inside your minimum period, so ${rm(owedMonths * PLANS[b.plan as "starter" | "pro"].monthlyCents)} is invoiced for the ${owedMonths} month${owedMonths === 1 ? "" : "s"} left.` : "Cancel your subscription? Online booking stops straight away. Your data is kept."}>{launch ? "End agreement early" : "Cancel subscription"}</Submit></form>
       ) : null}
     </>
   );

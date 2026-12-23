@@ -55,8 +55,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             <p className="mb-2 font-bold text-zinc-950 dark:text-white">Talk to us</p>
             <ul className="space-y-1.5 text-zinc-600 dark:text-zinc-400">
               <li><a href="mailto:hello@bookitlah.my" className="hover:text-blue-600">hello@bookitlah.my</a></li>
-              <li><a href="tel:+60125109716" className="hover:text-blue-600">012-510 9716</a></li>
-              <li><a href="tel:+60176604771" className="hover:text-blue-600">017-660 4771</a></li>
+              <li><a href="https://wa.me/60125109716" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600">012-510 9716</a></li>
+              <li><a href="https://wa.me/60176604771" target="_blank" rel="noopener noreferrer" className="hover:text-blue-600">017-660 4771</a></li>
               <li>WhatsApp support, 9am to 9pm</li>
               <li><Link href="/contact" className="hover:text-blue-600">Contact form</Link></li>
             </ul>

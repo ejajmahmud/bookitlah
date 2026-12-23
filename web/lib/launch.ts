@@ -214,6 +214,49 @@ export async function exitLaunchEarly(businessId: string) {
   });
 }
 
+/** Months a founding venue must stay on a paid package if it leaves the free year early. 0 means no minimum. */
+export async function minPaidMonths() {
+  const n = Math.floor(Number(await getSetting("launch_min_paid_months", "0")));
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 24) : 0;
+}
+
+/** Called when a founding venue moves to a paid package before its free year ends. */
+export async function startMinTerm(businessId: string) {
+  const months = await minPaidMonths();
+  if (months > 0) await q("UPDATE businesses SET min_term_until = now() + ($2 || ' months')::interval WHERE id = $1", [businessId, String(months)]);
+  return months;
+}
+
+/** Months still owed on the minimum paid period, counting part months. */
+export function minTermMonthsLeft(until: Date | string | null, at: Date = new Date()) {
+  if (!until) return 0;
+  const days = (new Date(until).getTime() - at.getTime()) / 86_400_000;
+  return days <= 0 ? 0 : Math.ceil(days / 30.4375);
+}
+
+/**
+ * A venue that left the free year for a paid package cancels inside its minimum period:
+ * it is invoiced the package price for each month left. Call after the subscription is cancelled.
+ */
+export async function exitMinTermEarly(businessId: string) {
+  const today = myNow().date;
+  return tx(async (db) => {
+    const b = (await db.query<any>("SELECT * FROM businesses WHERE id = $1 FOR UPDATE", [businessId]))[0];
+    const months = b ? minTermMonthsLeft(b.min_term_until) : 0;
+    if (!b || months === 0 || (b.plan !== "starter" && b.plan !== "pro")) return null;
+    const fee = months * PLANS[b.plan as "starter" | "pro"].monthlyCents;
+    const seq = await nextNumber(db, "subinv");
+    const invoice = (
+      await db.query<any>(
+        "INSERT INTO sub_invoices (number, business_id, period_start, period_end, plan, plan_cents, total_cents, due_date) VALUES ($1,$2,$3,$3,'exit',$4,$4,$5) RETURNING *",
+        [`BKL-${today.slice(0, 7).replace("-", "")}-${String(seq).padStart(5, "0")}`, b.id, today, fee, addDays(today, GRACE_DAYS)]
+      )
+    )[0];
+    await db.query("UPDATE businesses SET min_term_until = NULL WHERE id = $1", [b.id]);
+    return { invoice, months, fee };
+  });
+}
+
 /** HQ waives the early exit fee, for example where the system was at fault. Commission already earned stays payable. */
 export async function waiveExitFee(invoiceId: string) {
   const inv = await q1<any>("UPDATE sub_invoices SET plan_cents = 0, total_cents = commission_cents WHERE id = $1 AND plan = 'exit' AND status = 'due' RETURNING *", [invoiceId]);

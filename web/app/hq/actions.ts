@@ -102,6 +102,7 @@ export async function launchSettingAction(fd: FormData) {
   const op = str(fd, "op");
   if (op === "open" || op === "close") await setSetting("launch_open", op === "open" ? "1" : "0");
   if (op === "round1" || op === "round2") await setSetting("launch_round", op === "round2" ? "2" : "1");
+  if (op === "minterm") await setSetting("launch_min_paid_months", String(Math.max(0, Math.min(24, int(fd, "months", 0)))));
   await audit({ user }, "hq.launch_setting", op);
   back("/hq", { ok: "Founding venue offer updated." });
 }

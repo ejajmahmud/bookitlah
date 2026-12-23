@@ -1,9 +1,11 @@
 import { Arrow, CommissionGraphic, eyebrowCls, h1Cls, h2Cls, leadCls, SectionHead, Tick } from "@/components/illustrations";
 import { COMMISSION_CAP_CENTS, COMMISSION_PCT, PLANS, TRIAL_DAYS } from "@/lib/plans";
 import { rm } from "@/lib/util";
+import { soon } from "@/lib/live";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
+export const dynamic = "force-dynamic";
 export const metadata = { title: "Packages and pricing", description: "Three packages, sized to your business. Starter RM79, Pro RM149, Multi-branch from RM299 a month. 14-day free trial." };
 
 const Y = "✓";
@@ -77,7 +79,7 @@ export default function Pricing() {
                 <p className={`mt-1 text-sm ${pro ? "text-blue-100" : "bk-muted"}`}>{c.alt}</p>
                 <p className={`mt-5 text-sm leading-relaxed lg:min-h-[5rem] ${pro ? "text-blue-50" : "text-zinc-700 dark:text-zinc-300"}`}>{PLANS[c.id].blurb}</p>
                 <ul className={`mt-6 flex-1 space-y-2.5 border-t pt-6 text-sm ${pro ? "border-white/20 text-white" : "border-zinc-200 text-zinc-800 dark:border-zinc-800 dark:text-zinc-200"}`}>
-                  {c.points.map((pt) => <li key={pt} className="flex items-start gap-2.5"><Tick className={`mt-0.5 ${pro ? "text-white" : "text-blue-600 dark:text-blue-400"}`} /><span>{pt}</span></li>)}
+                  {c.points.map((pt) => <li key={pt} className="flex items-start gap-2.5"><Tick className={`mt-0.5 ${pro ? "text-white" : "text-blue-600 dark:text-blue-400"}`} /><span>{soon(pt)}</span></li>)}
                 </ul>
                 <Link href={c.id === "multi" ? "/contact" : `/auth/register?as=business`} className={`mt-8 inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold transition-colors ${pro ? "bg-white text-blue-700 hover:bg-blue-50" : "bg-blue-600 text-white hover:bg-blue-700"}`}>
                   {c.id === "multi" ? "Get a quote" : `Start ${TRIAL_DAYS}-day free trial`}
@@ -132,7 +134,7 @@ export default function Pricing() {
             <tbody>
               {ROWS.map(([f, a, b, c]) => (
                 <tr key={f} className="border-b border-zinc-100 last:border-0 dark:border-zinc-800">
-                  <th scope="row" className="px-5 py-3 font-semibold text-zinc-900 dark:text-zinc-100">{f}</th>
+                  <th scope="row" className="px-5 py-3 font-semibold text-zinc-900 dark:text-zinc-100">{soon(f as string)}</th>
                   {[a, b, c].map((v, i) => (
                     <td key={i} className={`px-5 py-3 align-middle ${i === 1 ? "bg-blue-50 dark:bg-blue-950" : ""} ${v === N ? "text-zinc-500 dark:text-zinc-500" : v === Y ? "font-bold text-blue-600 dark:text-blue-400" : "text-zinc-800 dark:text-zinc-200"}`}>
                       {v === Y ? <span role="img" aria-label="Included" className="inline-flex"><Tick /></span> : v}
@@ -165,7 +167,7 @@ export default function Pricing() {
           <section className="bk-card !p-6">
             <h3 className="bk-h2">Talk to us</h3>
             <p className="mt-4 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">WhatsApp support is available from 9am to 9pm, Malaysia time.</p>
-            <p className="mt-2.5 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">Email <a className="bk-link" href="mailto:hello@bookitlah.my">hello@bookitlah.my</a>, or call or WhatsApp <a className="bk-link whitespace-nowrap" href="tel:+60125109716">012-510 9716</a> or <a className="bk-link whitespace-nowrap" href="tel:+60176604771">017-660 4771</a>.</p>
+            <p className="mt-2.5 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">Email <a className="bk-link" href="mailto:hello@bookitlah.my">hello@bookitlah.my</a>, or call or WhatsApp <a className="bk-link whitespace-nowrap" href="https://wa.me/60125109716" target="_blank" rel="noopener noreferrer">012-510 9716</a> or <a className="bk-link whitespace-nowrap" href="https://wa.me/60176604771" target="_blank" rel="noopener noreferrer">017-660 4771</a>.</p>
           </section>
         </div>
       </section>
