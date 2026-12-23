@@ -1,5 +1,7 @@
 import { CopyButton } from "@/components/client";
-import { Bars, Card, Empty, Notice, PageHeader, Stat, StatusBadge, TableWrap } from "@/components/ui";
+import { Delta, LineChart, Sparkline } from "@/components/charts";
+import { Badge, Card, Empty, Notice, PageHeader, Stat, StatusBadge, TableWrap } from "@/components/ui";
+import { topInsight } from "@/lib/insights";
 import { q } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { daySummary, lowStock, revenueSeries } from "@/lib/reports";
@@ -14,7 +16,7 @@ export default async function Overview({ searchParams }: { searchParams: Search 
   const one = [ctx.outlet];
   const [sum, week, stock, upcoming] = await Promise.all([
     daySummary(one, today),
-    revenueSeries([ctx.outlet.id], addDays(today, -6), today),
+    revenueSeries([ctx.outlet.id], addDays(today, -13), today),
     lowStock([ctx.outlet.id]),
     q<any>(
       `SELECT b.id, b.code, b.start_min, b.service_name, b.status, b.price_cents, b.paid_cents, r.name AS resource_name, c.name AS customer_name
@@ -23,6 +25,11 @@ export default async function Overview({ searchParams }: { searchParams: Search 
       [ctx.outlet.id, today]
     ),
   ]);
+  // Two weeks of history: this week is drawn, last week is the comparison.
+  const thisWeek = week.slice(7);
+  const lastWeek = week.slice(0, 7);
+  const sumOf = (rows: typeof week, k: "revenue" | "bookings") => rows.reduce((t, d) => t + d[k], 0);
+  const insight = atLeast(ctx, "manager") ? await topInsight(ctx.business, ctx.outlet).catch(() => null) : null;
   const link = `${appUrl()}/v/${ctx.outlet.slug}`;
   const setup = (await q<any>(
     `SELECT (SELECT COUNT(*)::int FROM bookings WHERE outlet_id = $1) AS bookings,
@@ -72,8 +79,8 @@ export default async function Overview({ searchParams }: { searchParams: Search 
         </Card>
       ) : null}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
-        <Stat label="Bookings today" value={sum.bookings} hint={`${sum.arrived} arrived, ${sum.pending} awaiting payment`} />
-        <Stat label="Received today" value={rm(sum.revenue)} hint={`${rm(sum.online)} online, ${rm(sum.counter)} counter`} />
+        <Stat label="Bookings today" value={sum.bookings} hint={`${sum.arrived} arrived, ${sum.pending} awaiting payment`} extra={<Sparkline values={thisWeek.map((d) => d.bookings)} label="Bookings over the last 7 days" />} />
+        <Stat label="Received today" value={rm(sum.revenue)} hint={`${rm(sum.online)} online, ${rm(sum.counter)} counter`} extra={<Sparkline values={thisWeek.map((d) => d.revenue)} color={1} label="Money received over the last 7 days" />} />
         <Stat label="Slots filled" value={`${sum.occupancy}%`} hint="Of today's bookable time" />
         <Stat label="Cancelled or no-show" value={sum.cancelled + sum.no_shows} hint={`${sum.no_shows} no-show`} />
       </div>
@@ -109,8 +116,23 @@ export default async function Overview({ searchParams }: { searchParams: Search 
           </Card>
         </div>
       </div>
-      <Card title="Money received, last 7 days" className="mt-5">
-        <Bars rows={week.map((d) => ({ label: fmtDate(d.date).slice(0, 11), value: d.revenue }))} format={rm} />
+      {insight ? (
+        <Card className="mt-5 border-blue-200 dark:border-blue-900" title="Worth a look" actions={<Link href="/portal/insights" className="bk-link text-sm">All insights</Link>}>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="flex flex-wrap items-center gap-2 font-bold text-zinc-950 dark:text-white"><Badge tone={insight.severity === "action" ? "amber" : insight.severity === "opportunity" ? "blue" : "zinc"}>{insight.severity === "action" ? "Needs action" : insight.severity === "opportunity" ? "Opportunity" : "Good to know"}</Badge>{insight.title}</p>
+              <p className="mt-1 text-sm text-zinc-700 dark:text-zinc-300">{insight.detail}</p>
+            </div>
+            {insight.action ? <Link href={insight.action.href} className="bk-btn bk-btn-sm shrink-0">{insight.action.label}</Link> : null}
+          </div>
+        </Card>
+      ) : null}
+      <Card title="Last 7 days" className="mt-5" actions={atLeast(ctx, "manager") ? <Link href="/portal/reports" className="bk-link text-sm">Full reports</Link> : undefined}>
+        <div className="mb-4 flex flex-wrap items-end gap-x-8 gap-y-3">
+          <div><div className="bk-muted text-xs font-semibold uppercase tracking-wide">Received</div><div className="text-2xl font-bold text-zinc-950 dark:text-white">{rm(sumOf(thisWeek, "revenue"))}</div><Delta current={sumOf(thisWeek, "revenue")} previous={sumOf(lastWeek, "revenue")} label="vs the week before" /></div>
+          <div><div className="bk-muted text-xs font-semibold uppercase tracking-wide">Bookings</div><div className="text-2xl font-bold text-zinc-950 dark:text-white">{sumOf(thisWeek, "bookings")}</div><Delta current={sumOf(thisWeek, "bookings")} previous={sumOf(lastWeek, "bookings")} label="vs the week before" /></div>
+        </div>
+        <LineChart data={thisWeek.map((d) => ({ date: d.date, value: d.revenue, value2: d.online }))} series={["All money received", "Paid online"]} unit="rm" label="Money received each day over the last 7 days" />
       </Card>
     </>
   );

@@ -2,12 +2,12 @@
 
 import { rateLimit } from "@/lib/accounts";
 import { q, q1 } from "@/lib/db";
-import { BookingError, cancelBooking, canCustomerCancel, getBookingByCode, rescheduleBooking } from "@/lib/booking";
+import { BookingError, canCustomerCancel, getBookingByCode, rescheduleBooking } from "@/lib/booking";
 import { customerCancel } from "@/lib/cancel";
 import { emit } from "@/lib/events";
 import { back, int, str } from "@/lib/form";
-import { notifyVenue, offerWaitlist, sendCancellation, sendMoved } from "@/lib/messages";
-import { refundPayment, startBookingPayment } from "@/lib/payments";
+import { notifyVenue, sendMoved } from "@/lib/messages";
+import { startBookingPayment } from "@/lib/payments";
 import { canCustomerMove, farEnough, moveRefusalText, MAX_CUSTOMER_MOVES } from "@/lib/selfservice";
 import { clientIp } from "@/lib/session";
 import { fmtDate, fmtTime, isDate } from "@/lib/util";

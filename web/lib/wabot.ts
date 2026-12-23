@@ -1,8 +1,8 @@
 import { q, q1 } from "@/lib/db";
 import { askAssistant, plainBrief } from "@/lib/ai";
 import { customerCancel } from "@/lib/cancel";
-import { addClosure, availability, BookingError, cancelBooking, canCustomerCancel, createBooking, getBookingByCode } from "@/lib/booking";
-import { notifyVenue, sendCampaign, sendCancellation } from "@/lib/messages";
+import { addClosure, availability, BookingError, canCustomerCancel, createBooking, getBookingByCode } from "@/lib/booking";
+import { notifyVenue, sendCampaign } from "@/lib/messages";
 import { LIVE } from "@/lib/public";
 import { logInbound, sendWhatsApp } from "@/lib/notify";
 import { startBookingPayment } from "@/lib/payments";

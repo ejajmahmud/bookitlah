@@ -23,6 +23,8 @@ export const NAV: NavItem[] = [
   { group: "Manage", href: "/portal/refunds", label: "Refunds", minRole: "manager" },
   { group: "Manage", href: "/portal/closing", label: "Cash closing", minRole: "manager" },
   { group: "Manage", href: "/portal/reports", label: "Reports", minRole: "manager" },
+  { group: "Manage", href: "/portal/insights", label: "Insights", minRole: "manager" },
+  { group: "Grow", href: "/portal/share", label: "Share and embed" },
   { group: "Grow", href: "/portal/promos", label: "Promo codes", minRole: "manager" },
   { group: "Grow", href: "/portal/pricing", label: "Peak pricing", minRole: "manager", feature: "peak_pricing" },
   { group: "Grow", href: "/portal/commissions", label: "Commissions", minRole: "owner", feature: "staff_commissions" },

@@ -19,6 +19,11 @@ Live at https://www.bookitlah.my
 - Staff accounts with roles, commissions and payroll, peak and off-peak pricing
 - WhatsApp bot, reminders and Boss on WhatsApp, AI Assistant, slot filler, win-back, packages and memberships
 - Multi-outlet analytics, API keys and signed webhooks
+- Promo codes, weekly repeat bookings, customers changing their own booking time, in-app notifications,
+  end-of-day cash closing, refund queue, photo upload
+- Reports hub with charts and period comparisons; Insights that study each venue's own data; a 7 day forecast
+- Invoicing: manual invoices, part payments, credit notes, statements, aged receivables, printable documents
+- Share kit: QR posters, captions in three languages and an embeddable availability widget
 - Zylax HQ: subscribers, packages, invoices, commission and audited portal access
 - Founding venue offer for the first 60 venues (15 per venue type, opened in rounds from Zylax HQ): the Pro package
   for 12 months with no subscription under a one-year agreement accepted on screen, 5% of bookings paid online with

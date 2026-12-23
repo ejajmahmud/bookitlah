@@ -41,12 +41,13 @@ export function Card({ title, sub, children, className = "", actions }: { title?
   );
 }
 
-export function Stat({ label, value, hint }: { label: string; value: ReactNode; hint?: string }) {
+export function Stat({ label, value, hint, extra }: { label: string; value: ReactNode; hint?: string; extra?: ReactNode }) {
   return (
-    <div className="bk-card">
+    <div className="bk-card flex flex-col">
       <div className="bk-muted text-[11px] font-semibold uppercase tracking-wide sm:text-xs">{label}</div>
       <div className="mt-1 break-words text-xl font-bold text-zinc-950 sm:text-2xl dark:text-white">{value}</div>
       {hint ? <div className="bk-muted mt-1 text-xs">{hint}</div> : null}
+      {extra ? <div className="mt-auto pt-3">{extra}</div> : null}
     </div>
   );
 }

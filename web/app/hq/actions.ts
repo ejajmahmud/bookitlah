@@ -119,3 +119,10 @@ export async function releasePlaceAction(fd: FormData) {
   }).catch(() => {});
   back("/hq", { ok: `${b.name}: place released, now on a 14-day Starter trial.` });
 }
+
+export async function markReturnedAction(fd: FormData) {
+  const user = await requireHq();
+  const pay = await q1<any>("UPDATE payments SET status = 'refunded' WHERE id = $1 AND purpose = 'subscription' AND status = 'refund_due' RETURNING business_id, amount_cents", [str(fd, "id", 60)]);
+  if (pay) await audit({ user }, "hq.subscription_payment_returned", `${pay.amount_cents} sen`, pay.business_id);
+  back("/hq", pay ? { ok: "Marked as returned." } : { err: "That payment is no longer waiting." });
+}

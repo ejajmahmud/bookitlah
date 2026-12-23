@@ -12,7 +12,7 @@ import Link from "next/link";
 import { logoutAction } from "../auth/actions";
 import { GROUPS, type Group, launchState, launchVenues } from "@/lib/launch";
 import { LAUNCH_INACTIVE_DAYS } from "@/lib/plans";
-import { impersonateAction, launchSettingAction, releasePlaceAction, setPublishedAction, updateBusinessAction } from "./actions";
+import { impersonateAction, launchSettingAction, markReturnedAction, releasePlaceAction, setPublishedAction, updateBusinessAction } from "./actions";
 
 export const metadata = { title: "Zylax HQ", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -21,7 +21,7 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
   const p = await sp(searchParams);
   const user = await requireHq();
   const month = myNow().month;
-  const [businesses, totals, leads, errors, audit] = await Promise.all([
+  const [businesses, totals, leads, strayPayments, errors, audit] = await Promise.all([
     q<any>(
       `SELECT b.*, u.email AS owner_email, u.name AS owner_name,
               (SELECT COUNT(*)::int FROM outlets o WHERE o.business_id = b.id) AS outlets,
@@ -38,6 +38,7 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
       [month]
     ),
     q<any>("SELECT * FROM leads ORDER BY created_at DESC LIMIT 10"),
+    q<any>("SELECT p.id, p.amount_cents, p.date, p.provider_ref, b.name FROM payments p JOIN businesses b ON b.id = p.business_id WHERE p.purpose = 'subscription' AND p.status = 'refund_due' ORDER BY p.created_at DESC LIMIT 20"),
     q<any>("SELECT path, message, COUNT(*)::int AS n, MAX(created_at) AS last FROM error_log WHERE created_at > now() - interval '7 days' GROUP BY path, message ORDER BY last DESC LIMIT 12"),
     q<any>("SELECT a.*, b.name AS business FROM audit_log a LEFT JOIN businesses b ON b.id = a.business_id WHERE a.action LIKE 'hq.%' ORDER BY a.created_at DESC LIMIT 15"),
   ]);
@@ -145,6 +146,13 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
           </TableWrap>
         </Card>
 
+        {strayPayments.length ? (
+          <Card title="Subscription payments to return" sub="Paid through a checkout link that no longer matched an open invoice, for example after a package change. Refund each one from the Zylax HitPay dashboard, then mark it done." className="mt-5 border-amber-300 dark:border-amber-800">
+            <TableWrap><table className="bk-table"><thead><tr><th>Business</th><th>Amount</th><th>Date</th><th>HitPay request</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>
+              {strayPayments.map((s) => <tr key={s.id}><td className="font-semibold">{s.name}</td><td>{rm(s.amount_cents)}</td><td>{s.date}</td><td className="font-mono text-xs">{s.provider_ref}</td><td><form action={markReturnedAction}><input type="hidden" name="id" value={s.id} /><Submit className="bk-btn-ghost bk-btn-sm" confirm={`Confirm ${rm(s.amount_cents)} has been returned to ${s.name}?`}>Mark returned</Submit></form></td></tr>)}
+            </tbody></table></TableWrap>
+          </Card>
+        ) : null}
         <Card title="Server errors, last 7 days" className="mt-5">
           {errors.length ? (
             <TableWrap><table className="bk-table"><thead><tr><th>Last seen</th><th>Page</th><th>Error</th><th>Times</th></tr></thead><tbody>

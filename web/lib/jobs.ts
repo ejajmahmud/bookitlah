@@ -71,6 +71,17 @@ async function morningBrief() {
   }
 }
 
+/** Once a day at 10am: remind customers about invoices past their due date, at most once a week per invoice. */
+async function overdueReminders() {
+  const now = myNow();
+  if (now.minutes < 600 || !(await once(`overdue:${now.date}`))) return;
+  const { overdueInvoices, emailInvoiceDocument } = await import("@/lib/invoicing");
+  const week = Math.floor(Date.now() / (7 * 86_400_000));
+  for (const inv of await overdueInvoices(200)) {
+    if (await once(`overdue:${inv.id}:${week}`)) await emailInvoiceDocument(inv.id).catch(() => {});
+  }
+}
+
 type G = { __bklJobs?: boolean; __bklRunning?: boolean };
 const g = globalThis as unknown as G;
 
@@ -87,6 +98,7 @@ export async function runJobs() {
       ["webhooks", () => deliverWebhooks()],
       ["winback", winBack],
       ["brief", morningBrief],
+      ["overdue", overdueReminders],
       ["cleanup", async () => {
         await q("DELETE FROM rate_hits WHERE at < now() - interval '1 day'");
         await q("DELETE FROM error_log WHERE created_at < now() - interval '30 days'");
