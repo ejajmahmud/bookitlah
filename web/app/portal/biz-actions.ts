@@ -92,7 +92,14 @@ export async function askAction(fd: FormData) {
   if (question.length < 3) back("/portal/ai", { err: "Type a question first." });
   if (!(await rateLimit(`ai:${ctx.business.id}`, 40, 3600))) back("/portal/ai", { err: "That is a lot of questions in one hour. Try again a little later." });
   const { answer } = await askAssistant(ctx.business, ctx.outlets, question);
-  (await cookies()).set("bkl_ai", JSON.stringify({ q: question, a: answer.slice(0, 3000) }), { path: "/portal/ai", maxAge: 600, httpOnly: true, sameSite: "lax" });
+  // A cookie holds about 4,000 bytes. Encode it so it cannot be cut in the middle of a character, and trim the answer to fit.
+  let text = answer;
+  let value = "";
+  do {
+    value = Buffer.from(JSON.stringify({ q: question.slice(0, 300), a: text })).toString("base64url");
+    text = text.slice(0, Math.floor(text.length * 0.8));
+  } while (value.length > 3500 && text.length > 0);
+  (await cookies()).set("bkl_ai", value, { path: "/portal/ai", maxAge: 600, httpOnly: true, sameSite: "lax" });
   redirect("/portal/ai");
 }
 

@@ -118,6 +118,7 @@ test("features whose service is not connected are labelled coming soon", () => {
   assert.equal(soon("WhatsApp bot and reminders"), "WhatsApp bot and reminders (coming soon)");
   assert.equal(soon("Boss on WhatsApp"), "Boss on WhatsApp (coming soon)");
   assert.equal(soon("Counter POS and inventory"), "Counter POS and inventory");
+  assert.equal(soon("AI Assistant, unlimited staff accounts"), "AI Assistant (coming soon), unlimited staff accounts", "only the feature is marked");
   process.env.WHATSAPP_TOKEN = "t"; process.env.WHATSAPP_PHONE_ID = "1"; process.env.ANTHROPIC_API_KEY = "k";
   assert.equal(soon("AI Assistant"), "AI Assistant");
   assert.equal(soon("WhatsApp bot and reminders"), "WhatsApp bot and reminders");

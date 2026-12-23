@@ -16,7 +16,7 @@ export default async function Ai({ searchParams }: { searchParams: Search }) {
   const ctx = await portalCtx({ minRole: "manager", feature: "ai" });
   const raw = (await cookies()).get("bkl_ai")?.value;
   let last: { q: string; a: string } | null = null;
-  try { last = raw ? JSON.parse(raw) : null; } catch {}
+  try { last = raw ? JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) : null; } catch {}
   const brief = plainBrief(await snapshot(ctx.business, ctx.outlets));
   const on = aiConfigured();
   return (
