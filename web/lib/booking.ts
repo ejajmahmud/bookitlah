@@ -400,7 +400,10 @@ export async function confirmBooking(db: Queryable, bookingId: string, paidCents
 
 /** Scan a ticket at the door. Accepts the QR token or the short booking code. */
 export async function checkIn(outletIds: string[], tokenOrCode: string) {
-  const key = String(tokenOrCode ?? "").trim();
+  let key = String(tokenOrCode ?? "").trim();
+  // A ticket QR holds a link to the check-in screen, so a scanner may hand over the whole link.
+  const linked = key.match(/[?&]code=([^&#\s]+)/);
+  if (linked) key = decodeURIComponent(linked[1]);
   if (!key) return { ok: false as const, reason: "EMPTY" };
   const b = await q1<any>(
     `SELECT b.*, c.name AS customer_name, r.name AS resource_name FROM bookings b

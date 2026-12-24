@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createUser } from "../lib/accounts";
 import { raiseInvoice, runBilling } from "../lib/billing";
-import { availability, createBooking } from "../lib/booking";
+import { availability, checkIn, createBooking } from "../lib/booking";
 import { q, q1 } from "../lib/db";
 import { enrolLaunch, exitMinTermEarly, leaveLaunch, minPaidMonths, minTermMonthsLeft, setSetting, startMinTerm } from "../lib/launch";
 import { soon } from "../lib/live";
@@ -145,4 +145,20 @@ test("per person and weekend pricing: a laser tag session for 6 on a Saturday", 
   assert.equal(b.booking.price_cents, 16 * 3000);
   const c = await createBooking({ outlet, business: v.business, serviceId: service.id, date: tue, startMin: 660, customer: { name: "Solo", email: "solo@plan.test" }, source: "online" });
   assert.equal(c.booking.pax, 2, "at least the minimum group");
+});
+
+test("check-in accepts the ticket link a phone camera reads, the bare token and the typed booking code", async () => {
+  const v = await venue("sports", false);
+  await q("UPDATE outlets SET gateway_active = false WHERE id = $1", [v.outlet.id]);
+  const outlet = (await q1<any>("SELECT * FROM outlets WHERE id = $1", [v.outlet.id]))!;
+  const today = myNow().date;
+  const starts = (await availability(outlet, v.service, today, v.business)).map((x) => x.start);
+  if (starts.length < 3) return; // too late in the day for three free times
+  const mk = async (startMin: number) => (await createBooking({ outlet, business: v.business, serviceId: v.service.id, date: today, startMin, customer: { name: "Walk", email: `w${startMin}@plan.test` }, source: "online" })).booking;
+  const [a, b, c] = [await mk(starts[0]), await mk(starts[1]), await mk(starts[2])];
+  assert.equal((await checkIn([outlet.id], `https://www.bookitlah.my/portal/checkin?code=${encodeURIComponent(a.qr_token)}`)).ok, true, "whole link from a camera");
+  assert.equal((await checkIn([outlet.id], b.qr_token)).ok, true, "bare token from an older ticket");
+  assert.equal((await checkIn([outlet.id], c.code.toLowerCase())).ok, true, "booking code typed by hand");
+  assert.equal((await checkIn([outlet.id], a.code)).reason, "ALREADY");
+  assert.equal((await checkIn(["someone-else"], `https://x.test/portal/checkin?code=${a.qr_token}`)).reason, "NOT_FOUND", "another venue cannot check it in");
 });

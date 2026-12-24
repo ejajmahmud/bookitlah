@@ -248,7 +248,7 @@ export default function Business() {
             </article>
           ))}
         </div>
-        <p className="bk-muted mt-5 text-sm">Online deposits are available once the payment gateway is activated for your outlet. Gateway charges are separate. <Link className="bk-link" href="/pricing">See packages and pricing</Link>.</p>
+        <p className="bk-muted mt-5 text-sm"><Link className="bk-link" href="/pricing">See packages and pricing</Link>.</p>
       </section>
 
       {/* Closing call to action */}

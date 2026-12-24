@@ -21,10 +21,11 @@ export default async function CheckIn({ searchParams }: { searchParams: Search }
     <>
       <PageHeader title="QR check-in" sub="Scan the customer's ticket or type the booking code." />
       <Notice ok={p.ok} err={p.err} />
+      {p.code ? <p className="mb-4 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm font-semibold text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">Ticket scanned. Press Check in to confirm the customer has arrived.</p> : null}
       <div className="grid gap-5 lg:grid-cols-2">
         <Card title="Scan a ticket">
           <form action={scanAction} className="flex items-end gap-2">
-            <Field label="Booking code" className="flex-1"><input id="scan-code" name="code" autoFocus autoComplete="off" className="bk-input uppercase" placeholder="BK7H2KQ9" /></Field>
+            <Field label="Booking code" className="flex-1"><input id="scan-code" name="code" autoFocus autoComplete="off" className="bk-input" placeholder="BK7H2KQ9" defaultValue={p.code ?? ""} /></Field>
             <Submit>Check in</Submit>
           </form>
           <div className="mt-4"><Scanner /></div>

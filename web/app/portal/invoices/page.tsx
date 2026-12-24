@@ -45,7 +45,7 @@ export default async function Invoices({ searchParams }: { searchParams: Search 
     ),
     agedReceivables(ctx.business.id, [ctx.outlet.id]),
     q1<{ cents: number; n: number }>(
-      "SELECT COALESCE(SUM(amount_cents),0)::int AS cents, COUNT(*)::int AS n FROM payments WHERE business_id = $1 AND outlet_id = $2 AND purpose = 'invoice' AND status = 'paid' AND date LIKE $3",
+      "SELECT COALESCE(SUM(amount_cents),0)::int AS cents, COUNT(*)::int AS n FROM payments WHERE business_id = $1 AND outlet_id = $2 AND purpose IN ('invoice','counter','booking') AND status = 'paid' AND date LIKE $3",
       [ctx.business.id, ctx.outlet.id, `${now.month}-%`]
     ),
   ]);
@@ -61,9 +61,9 @@ export default async function Invoices({ searchParams }: { searchParams: Search 
       <Notice ok={p.ok} err={p.err} />
 
       <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
-        <Stat label="Outstanding" value={rm(aged.totalCents)} hint={`${aged.count} open ${aged.count === 1 ? "invoice" : "invoices"}`} />
+        <Stat label="Outstanding" value={rm(aged.totalCents)} hint={aged.count ? `${aged.count} open ${aged.count === 1 ? "invoice" : "invoices"}` : "Nothing is owed to you. Receipts for paid sales are never outstanding."} />
         <Stat label="Overdue" value={<span className={aged.overdueCents > 0 ? "text-red-600 dark:text-red-400" : undefined}>{rm(aged.overdueCents)}</span>} hint={overdueCount ? `${overdueCount} past the due date` : "Nothing is past its due date"} />
-        <Stat label="Paid this month" value={rm(paidMonth?.cents ?? 0)} hint={`${paidMonth?.n ?? 0} ${(paidMonth?.n ?? 0) === 1 ? "payment" : "payments"} recorded on invoices`} />
+        <Stat label="Paid this month" value={rm(paidMonth?.cents ?? 0)} hint={`${paidMonth?.n ?? 0} ${(paidMonth?.n ?? 0) === 1 ? "payment" : "payments"} on invoices, bookings and counter sales`} />
       </div>
 
       {aged.count ? (

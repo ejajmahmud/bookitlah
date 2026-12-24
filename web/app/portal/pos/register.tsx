@@ -8,12 +8,14 @@ interface Line extends Item { qty: number; memberId: string }
 
 const rm = (c: number) => `RM${(c / 100).toFixed(2)}`;
 
-export function Register({ products, services, passes, members, booking, canAdjust, action }: {
+export function Register({ products, services, passes, members, booking, canAdjust, action, counterQr = "" }: {
+  counterQr?: string;
   products: Item[]; services: Item[]; passes: Item[]; members: { id: string; name: string }[]; booking: (Item & { customer?: { name: string; phone: string; email: string } }) | null; canAdjust: boolean; action: (fd: FormData) => void;
 }) {
   const [lines, setLines] = useState<Line[]>(booking ? [{ ...booking, qty: 1, memberId: "" }] : []);
   const [tab, setTab] = useState<"product" | "service" | "pass">(products.length ? "product" : "service");
   const [discount, setDiscount] = useState("");
+  const [method, setMethod] = useState("cash");
   const [custom, setCustom] = useState({ name: "", amount: "" });
   const subtotal = useMemo(() => lines.reduce((s, l) => s + l.qty * l.cents, 0), [lines]);
   const disc = Math.min(subtotal, Math.max(0, Math.round(Number(discount || 0) * 100)));
@@ -91,10 +93,22 @@ export function Register({ products, services, passes, members, booking, canAdju
         <fieldset className="mt-4">
           <legend className="bk-label">Paid by</legend>
           <div className="grid grid-cols-2 gap-2">
-            {[["cash", "Cash"], ["duitnow_qr", "DuitNow QR"], ["card", "Card terminal"], ["bank_transfer", "Bank transfer"]].map(([v, label], i) => (
-              <label key={v} className="cursor-pointer"><input type="radio" name="method" value={v} defaultChecked={i === 0} className="peer sr-only" /><span className="block rounded-lg border border-zinc-300 px-3 py-2 text-center text-xs font-semibold peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-white dark:border-zinc-700">{label}</span></label>
+            {[["cash", "Cash"], ["duitnow_qr", "DuitNow QR"], ["card", "Card terminal"], ["bank_transfer", "Bank transfer"]].map(([v, label]) => (
+              <label key={v} className="cursor-pointer"><input type="radio" name="method" value={v} checked={method === v} onChange={() => setMethod(v)} className="peer sr-only" /><span className="block rounded-lg border border-zinc-300 px-3 py-2 text-center text-xs font-semibold peer-checked:border-blue-600 peer-checked:bg-blue-600 peer-checked:text-white dark:border-zinc-700">{label}</span></label>
             ))}
           </div>
+          {method === "duitnow_qr" ? (
+            counterQr ? (
+              <div className="mt-3 rounded-xl border border-zinc-200 bg-white p-3 text-center dark:border-zinc-700">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={counterQr} alt="DuitNow QR for the customer to scan" className="mx-auto w-56 max-w-full" />
+                <p className="mt-2 text-sm font-bold text-zinc-950">Ask the customer to scan and pay {rm(subtotal - disc)}</p>
+                <p className="text-xs text-zinc-600">Check the money has arrived in your bank app, then press Take payment.</p>
+              </div>
+            ) : (
+              <p className="bk-muted mt-3 text-xs">No QR is saved for this outlet, so show the customer your own QR. The owner can add it under Settings, DuitNow QR at the counter, and it will appear here.</p>
+            )
+          ) : null}
         </fieldset>
         <div className="mt-4 grid gap-2">
           <input name="name" className="bk-input" placeholder="Customer name (optional)" aria-label="Customer name" defaultValue={booking?.customer?.name ?? ""} />

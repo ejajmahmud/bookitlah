@@ -16,7 +16,7 @@ export function SiteHeader({ logo, links, cta, langForm }: { logo: ReactNode; li
   }, [open]);
   const active = (href: string) => path === href || path.startsWith(`${href}/`);
   return (
-    <header className="sticky top-0 z-40 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
+    <header className="no-print sticky top-0 z-40 border-b border-zinc-200 bg-white/95 backdrop-blur dark:border-zinc-800 dark:bg-zinc-950/95">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-6 px-4 sm:px-6">
         {logo}
         <nav className="hidden flex-1 items-center gap-1 lg:flex" aria-label="Main">

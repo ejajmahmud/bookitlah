@@ -14,6 +14,15 @@ function safeNext(next: string, fallback = "/go") {
   return next.startsWith("/") && !next.startsWith("//") ? next : fallback;
 }
 
+/**
+ * Where a sign-in lands. A specific page the person was trying to reach is kept.
+ * A generic home is replaced by /go, which sends venue teams to the portal, Zylax to HQ and customers to their bookings.
+ */
+function afterSignIn(next: string) {
+  const path = next.split("?")[0].replace(/\/+$/, "") || "/";
+  return ["/", "/my", "/account", "/onboarding", "/portal", "/hq", "/go"].includes(path) || path.startsWith("/auth") ? "/go" : next;
+}
+
 function passwordProblem(p: string) {
   if (p.length < 8) return "Use at least 8 characters for your password.";
   if (p.length > 72) return "That password is too long.";
@@ -28,7 +37,7 @@ export async function loginAction(fd: FormData) {
   const here = `/auth/login?next=${encodeURIComponent(next)}`;
   if (!email || !password) back(here, { err: "Enter your email and password." });
   try {
-    await signIn("credentials", { email, password, redirectTo: next });
+    await signIn("credentials", { email, password, redirectTo: afterSignIn(next) });
   } catch (e) {
     if (e instanceof AuthError) back(here, { err: "That email and password do not match, or the account is locked for a few minutes after too many tries." });
     throw e;
@@ -37,7 +46,7 @@ export async function loginAction(fd: FormData) {
 
 export async function googleAction(fd: FormData) {
   if (!googleEnabled) back("/auth/login", { err: "Google sign-in is not available right now." });
-  await signIn("google", { redirectTo: safeNext(str(fd, "next")) });
+  await signIn("google", { redirectTo: afterSignIn(safeNext(str(fd, "next"))) });
 }
 
 export async function logoutAction() {

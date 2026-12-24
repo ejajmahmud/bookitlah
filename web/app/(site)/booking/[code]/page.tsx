@@ -8,7 +8,7 @@ import { type Search, sp } from "@/lib/form";
 import { syncPayment } from "@/lib/payments";
 import { mapsUrl } from "@/lib/public";
 import { canCustomerMove, farEnough, MAX_CUSTOMER_MOVES, moveRefusalText } from "@/lib/selfservice";
-import { addDays, fmtDate, fmtTime, isDate, myNow, rm, weekdayOf } from "@/lib/util";
+import { addDays, appUrl, fmtDate, fmtTime, isDate, myNow, rm, weekdayOf } from "@/lib/util";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
@@ -37,7 +37,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     if (pending.length) b = (await getBookingByCode(code))!;
   }
   const live = ["confirmed", "checked_in"].includes(b.status);
-  const qr = live ? await QRCode.toString(b.qr_token, { type: "svg", margin: 1, width: 220 }) : null;
+  const qr = live ? await QRCode.toString(`${appUrl()}/portal/checkin?code=${encodeURIComponent(b.qr_token)}`, { type: "svg", margin: 1, width: 220, errorCorrectionLevel: "M" }) : null;
   const invoice = await q1<any>("SELECT id, number FROM invoices WHERE booking_id = $1 ORDER BY created_at DESC LIMIT 1", [b.id]);
   const review = await q1<any>("SELECT rating, comment FROM reviews WHERE booking_id = $1", [b.id]);
   const balance = Math.max(0, b.price_cents - b.paid_cents);
@@ -65,9 +65,41 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
   const movesLeft = Math.max(0, MAX_CUSTOMER_MOVES - (b.moved_count ?? 0));
 
   return (
-    <main className="mx-auto max-w-xl px-4 py-10 sm:px-6">
+    <main className="mx-auto max-w-xl px-4 py-10 sm:px-6 print:max-w-none print:p-0">
       <Notice ok={p.ok} err={p.err} />
-      <div className="overflow-hidden rounded-3xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
+      {/* What comes out of the printer: its own black-on-white ticket, not a copy of the screen. */}
+      {qr ? (
+        <section className="bk-print-ticket hidden print:block" aria-hidden="true">
+          <div className="bk-print-head">
+            <p className="bk-print-brand">BookItLah</p>
+            <p className="bk-print-kind">Booking ticket</p>
+          </div>
+          <h1 className="bk-print-venue">{b.outlet_name}</h1>
+          {b.outlet_address ? <p className="bk-print-sub">{b.outlet_address}</p> : null}
+          {b.outlet_phone ? <p className="bk-print-sub">{b.outlet_phone}</p> : null}
+          <div className="bk-print-body">
+            <table className="bk-print-facts">
+              <tbody>
+                <tr><th>Service</th><td>{b.service_name}</td></tr>
+                <tr><th>Date</th><td>{fmtDate(b.date)}</td></tr>
+                <tr><th>Time</th><td>{fmtTime(b.start_min)} to {fmtTime(b.end_min)}</td></tr>
+                <tr><th>Where</th><td>{b.resource_name}</td></tr>
+                <tr><th>Name</th><td>{b.customer_name}</td></tr>
+                <tr><th>Total</th><td>{rm(b.price_cents)}</td></tr>
+                <tr><th>Paid</th><td>{rm(b.paid_cents)}</td></tr>
+                <tr><th>To pay at the counter</th><td><strong>{rm(balance)}</strong></td></tr>
+              </tbody>
+            </table>
+            <div className="bk-print-qr">
+              <div dangerouslySetInnerHTML={{ __html: qr }} />
+              <p className="bk-print-codelabel">Booking code</p>
+              <p className="bk-print-code">{b.code}</p>
+            </div>
+          </div>
+          <p className="bk-print-foot">Show the QR or give the booking code to staff when you arrive. Free cancellation until {b.cancel_hours} hours before your slot. Manage this booking at bookitlah.my/booking/{b.code}</p>
+        </section>
+      ) : null}
+      <div className={`overflow-hidden rounded-3xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 ${qr ? "print:hidden" : ""}`}>
         <div className="bk-brand bg-blue-600 px-6 py-5 text-white">
           <p className="text-xs font-bold uppercase tracking-widest text-blue-100">Booking {b.code}</p>
           <h1 className="mt-1 text-2xl font-extrabold">{b.outlet_name}</h1>
@@ -92,7 +124,9 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           {qr ? (
             <div className="mt-6 flex flex-col items-center border-t border-dashed border-zinc-300 pt-6 dark:border-zinc-700">
               <div className="rounded-2xl bg-white p-3" dangerouslySetInnerHTML={{ __html: qr }} aria-label="QR ticket" role="img" />
-              <p className="bk-muted mt-3 text-center text-xs">Show this code to staff when you arrive.</p>
+              <p className="mt-4 text-center text-xs font-semibold uppercase tracking-widest text-zinc-500 dark:text-zinc-400">Booking code</p>
+              <p className="mt-1 select-all text-center text-3xl font-extrabold tracking-[0.2em] text-zinc-950 tabular-nums dark:text-white">{b.code}</p>
+              <p className="bk-muted mt-2 text-center text-xs">Show the QR to staff when you arrive. If it will not scan, give them the booking code.</p>
             </div>
           ) : null}
 

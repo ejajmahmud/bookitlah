@@ -46,6 +46,11 @@ export default async function Closing({ searchParams }: { searchParams: Search }
             <div className="mt-1 break-words text-2xl font-bold text-zinc-950 dark:text-white">{rm(takings.cashCents)}</div>
             <div className="bk-muted mt-1 text-xs">Cash sales only. Your opening float is on top of this.</div>
           </div>
+          {takings.totalCents - takings.cashCents > 0 ? (
+            <p className="mt-3 rounded-xl border border-zinc-200 px-4 py-3 text-sm text-zinc-800 dark:border-zinc-800 dark:text-zinc-200">
+              <strong>{rm(takings.totalCents - takings.cashCents)}</strong> more was taken by DuitNow QR, card or bank transfer. That money goes to your bank, not the till, so it is not part of the cash count.{takings.cashCents === 0 ? " No sale on this day was paid in cash, so the till should hold only your float." : ""}
+            </p>
+          ) : null}
           <dl className="mt-4 divide-y divide-zinc-100 text-sm dark:divide-zinc-800">
             {takings.byMethod.map((m) => (
               <div key={m.key} className="flex items-center justify-between gap-3 py-2">

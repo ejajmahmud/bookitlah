@@ -593,4 +593,10 @@ ALTER TABLE bookings ADD COLUMN pax INT NOT NULL DEFAULT 1;
 ALTER TABLE outlets ADD COLUMN gallery JSONB NOT NULL DEFAULT '[]';
 `,
   },
+  {
+    id: "011_counter_qr",
+    sql: `
+ALTER TABLE outlets ADD COLUMN duitnow_qr TEXT NOT NULL DEFAULT '';
+`,
+  },
 ];

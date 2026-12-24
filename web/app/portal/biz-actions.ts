@@ -192,9 +192,37 @@ export async function uploadPhotoAction(fd: FormData) {
   if (!mime) back("/portal/settings", { err: "Use a JPEG, PNG or WebP photo." });
   const row = await q1<any>("INSERT INTO files (business_id, mime, bytes, size) VALUES ($1,$2,$3,$4) RETURNING id", [ctx.business.id, mime, bytes, bytes.length]);
   await q("UPDATE outlets SET cover_image = $2 WHERE id = $1", [ctx.outlet.id, `/api/files/${row.id}`]);
-  await q("DELETE FROM files f WHERE f.business_id = $1 AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.business_id = $1 AND o.cover_image = '/api/files/' || f.id)", [ctx.business.id]);
+  await dropUnusedFiles(ctx.business.id);
   await audit(ctx, "outlet.photo");
   back("/portal/settings", { ok: "Photo updated." });
+}
+
+/** Uploaded images that no outlet points at any more. */
+async function dropUnusedFiles(businessId: string) {
+  await q("DELETE FROM files f WHERE f.business_id = $1 AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.business_id = $1 AND (o.cover_image = '/api/files/' || f.id OR o.duitnow_qr = '/api/files/' || f.id))", [businessId]);
+}
+
+/** The venue's own DuitNow QR, shown on the counter screen for the customer to scan. */
+export async function uploadCounterQrAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "owner" });
+  const here = "/portal/settings";
+  if (str(fd, "remove") === "1") {
+    await q("UPDATE outlets SET duitnow_qr = '' WHERE id = $1", [ctx.outlet.id]);
+    await dropUnusedFiles(ctx.business.id);
+    await audit(ctx, "outlet.counter_qr_removed");
+    back(here, { ok: "DuitNow QR removed." });
+  }
+  const file = fd.get("qr");
+  if (!(file instanceof File) || file.size === 0) back(here, { err: "Choose your DuitNow QR image first." });
+  if (file.size > MAX_PHOTO) back(here, { err: "That image is larger than 4 MB. Choose a smaller one." });
+  const bytes = Buffer.from(await file.arrayBuffer());
+  const mime = sniffImage(bytes);
+  if (!mime) back(here, { err: "Use a JPEG, PNG or WebP image." });
+  const row = await q1<any>("INSERT INTO files (business_id, mime, bytes, size) VALUES ($1,$2,$3,$4) RETURNING id", [ctx.business.id, mime, bytes, bytes.length]);
+  await q("UPDATE outlets SET duitnow_qr = $2 WHERE id = $1", [ctx.outlet.id, `/api/files/${row.id}`]);
+  await dropUnusedFiles(ctx.business.id);
+  await audit(ctx, "outlet.counter_qr");
+  back(here, { ok: "DuitNow QR saved. It now shows on the counter screen when you choose DuitNow QR." });
 }
 
 export async function saveGatewayAction(fd: FormData) {

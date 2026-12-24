@@ -4,7 +4,7 @@ import { q, q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { atLeast, portalCtx } from "@/lib/session";
 import { appUrl } from "@/lib/util";
-import { rotateFeedAction, saveGatewayAction, saveOutletAction, uploadPhotoAction } from "../biz-actions";
+import { rotateFeedAction, saveGatewayAction, saveOutletAction, uploadCounterQrAction, uploadPhotoAction } from "../biz-actions";
 
 export const metadata = { title: "Settings" };
 
@@ -50,6 +50,20 @@ export default async function Settings({ searchParams }: { searchParams: Search 
               <Field label="Upload a photo" hint="JPEG, PNG or WebP, up to 4 MB. A wide photo works best." className="min-w-0 flex-1"><input type="file" name="photo" accept="image/jpeg,image/png,image/webp" required className="bk-input" /></Field>
               <Submit>Upload</Submit>
             </form>
+          </Card>
+          <Card title="DuitNow QR at the counter" sub="Your own bank or e-wallet QR. Staff show it on the counter screen and the customer scans it." actions={o.duitnow_qr ? <Badge tone="green">Added</Badge> : <Badge tone="amber">Not added</Badge>}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            {o.duitnow_qr ? <img src={o.duitnow_qr} alt="Your DuitNow QR" className="mb-3 w-40 rounded-xl border border-zinc-200 bg-white p-2 dark:border-zinc-700" /> : null}
+            {owner ? (
+              <>
+                <form action={uploadCounterQrAction} className="flex flex-wrap items-end gap-2">
+                  <Field label={o.duitnow_qr ? "Replace the QR image" : "Upload your QR image"} hint="A screenshot or photo of the QR from your bank app. JPEG, PNG or WebP, up to 4 MB." className="min-w-0 flex-1"><input type="file" name="qr" accept="image/jpeg,image/png,image/webp" required className="bk-input" /></Field>
+                  <Submit>Upload</Submit>
+                </form>
+                {o.duitnow_qr ? <form action={uploadCounterQrAction} className="mt-3"><input type="hidden" name="remove" value="1" /><Submit className="bk-btn-danger" confirm="Remove your DuitNow QR from the counter screen?">Remove</Submit></form> : null}
+              </>
+            ) : <p className="bk-muted text-sm">Only the owner can change this.</p>}
+            <p className="bk-muted mt-3 text-xs">This is for payments taken at the counter. The money goes straight to your bank, and staff confirm it arrived before pressing Take payment. To let customers pay when they book online, connect HitPay below.</p>
           </Card>
           <Card title="Online deposits" sub="Deposits by DuitNow QR and FPX go straight into your own HitPay account." actions={hitpay === "connected" ? <Badge tone="green">Connected</Badge> : hitpay === "checking" ? <Badge tone="blue">Checking</Badge> : <Badge tone="amber">Not connected</Badge>}>
             <div className="mb-4 rounded-xl bg-zinc-50 p-4 text-sm leading-relaxed text-zinc-700 dark:bg-zinc-900 dark:text-zinc-300">

@@ -31,6 +31,7 @@ export default async function Pos({ searchParams }: { searchParams: Search }) {
       <Notice ok={p.ok} err={p.err} />
       {p.receipt ? <p className="mb-5 text-sm"><Link className="bk-btn-ghost" href={`/invoice/${p.receipt}`} target="_blank">Open receipt to print</Link></p> : null}
       <Register
+        counterQr={ctx.outlet.duitnow_qr ?? ""}
         key={p.receipt ?? p.booking ?? "new"}
         action={saleAction}
         canAdjust={atLeast(ctx, "manager")}

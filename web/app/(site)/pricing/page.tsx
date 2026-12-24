@@ -21,7 +21,7 @@ const ROWS: [string, string, string, string][] = [
   ["Counter POS and inventory", Y, Y, Y],
   ["QR check-in", Y, Y, Y],
   ["Invoices by email", Y, Y, Y],
-  ["Online deposits*", Y, Y, Y],
+  ["Online payment by DuitNow QR and FPX", Y, Y, Y],
   ["AI Assistant", N, Y, Y],
   ["WhatsApp bot and reminders", N, Y, Y],
   ["Boss on WhatsApp", N, Y, Y],
@@ -33,7 +33,7 @@ const ROWS: [string, string, string, string][] = [
 ];
 
 const CARDS = [
-  { id: "starter" as const, price: "RM79", per: "a month", alt: "or RM790 a year", points: ["Online booking page", "Live slots and calendar", "Counter POS and inventory", "QR check-in", "Invoices by email", "Online deposits*", "Up to 5 staff accounts"] },
+  { id: "starter" as const, price: "RM79", per: "a month", alt: "or RM790 a year", points: ["Online booking page", "Live slots and calendar", "Counter POS and inventory", "QR check-in", "Invoices by email", "Online payment by DuitNow QR and FPX", "Up to 5 staff accounts"] },
   { id: "pro" as const, price: "RM149", per: "a month", alt: "or RM1,490 a year", points: ["Everything in Starter", "Unlimited staff accounts", "AI Assistant", "WhatsApp bot and reminders", "Boss on WhatsApp", "Peak and off-peak pricing", "Staff commissions"] },
   { id: "multi" as const, price: "From RM299", per: "a month", alt: "yearly on quote", points: ["Everything in Pro, at every branch", "2 outlets included", "Multi-outlet analytics", "Dedicated onboarding manager", "API and webhooks, on quote"] },
 ];
@@ -88,7 +88,6 @@ export default function Pricing() {
             );
           })}
         </div>
-        <p className="bk-muted mt-4 text-xs">* Available once the payment gateway is activated for your outlet.</p>
       </section>
 
       <section className="bk-band border-y border-zinc-200 bg-zinc-50 dark:border-zinc-800 dark:bg-zinc-900">
@@ -145,7 +144,6 @@ export default function Pricing() {
             </tbody>
           </table>
         </div>
-        <p className="bk-muted mt-4 text-xs">* Available once the payment gateway is activated for your outlet. Gateway charges apply, separate from the 2% commission.</p>
 
         <div className="mt-12 grid gap-5 md:grid-cols-3">
           <section className="bk-card !p-6">

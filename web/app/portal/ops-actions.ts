@@ -93,7 +93,7 @@ export async function bookingStatusAction(fd: FormData) {
 
 export async function scanAction(fd: FormData) {
   const ctx = await portalCtx();
-  const res = await checkIn(ctx.outlets.map((o) => o.id), str(fd, "code", 80));
+  const res = await checkIn(ctx.outlets.map((o) => o.id), str(fd, "code", 400));
   if (res.ok) {
     const b = res.booking;
     back("/portal/checkin", { ok: `Checked in: ${b.customer_name ?? "Guest"}, ${b.service_name}, ${b.resource_name}. Balance to collect: RM${((b.price_cents - b.paid_cents) / 100).toFixed(2)}.` });

@@ -17,7 +17,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Search
   return (
     <AuthShell
       title="Sign in"
-      sub="Welcome back. Enter your details to continue."
+      sub="One sign-in for customers and venue teams. We take you to the right place."
       ok={p.ok}
       err={p.err ?? (p.error ? "Sign-in failed. Please try again." : undefined)}
       footer={
