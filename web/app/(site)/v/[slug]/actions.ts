@@ -16,7 +16,7 @@ export async function bookAction(fd: FormData) {
   const slug = str(fd, "slug", 80);
   const serviceId = str(fd, "service", 60);
   const date = str(fd, "date", 10);
-  const here = `/v/${slug}?service=${serviceId}&date=${date}`;
+  const here = `${str(fd, "base", 4) === "/v2" ? "/v2" : ""}/v/${slug}?service=${serviceId}&date=${date}`;
   const venue = await getVenue(slug);
   if (!venue) redirect("/explore");
   if (!(await rateLimit(`book:${await clientIp()}`, 12, 3600))) back(here, { err: "Too many bookings from this connection. Please try again later." });
@@ -70,7 +70,7 @@ export async function bookAction(fd: FormData) {
 export async function waitlistAction(fd: FormData) {
   const slug = str(fd, "slug", 80);
   const date = str(fd, "date", 10);
-  const here = `/v/${slug}?service=${str(fd, "service", 60)}&date=${date}`;
+  const here = `${str(fd, "base", 4) === "/v2" ? "/v2" : ""}/v/${slug}?service=${str(fd, "service", 60)}&date=${date}`;
   const venue = await getVenue(slug);
   if (!venue || !isDate(date)) redirect("/explore");
   if (!(await rateLimit(`wait:${await clientIp()}`, 10, 3600))) back(here, { err: "Please try again later." });

@@ -101,7 +101,7 @@ const STEPS: [string, string][] = [
 export default async function V2Home() {
   const [venues, counts] = await Promise.all([listVenues({ limit: 6 }), categoryCounts()]);
   const hurdis = venues.find((v) => v.slug === "hurdis-lasertag-paradigm");
-  const demoHref = hurdis ? `/v/${hurdis.slug}` : "/explore";
+  const demoHref = hurdis ? `/v2/v/${hurdis.slug}` : "/v2/explore";
   const qr = await QRCode.toString("https://www.bookitlah.my/explore", { type: "svg", margin: 0, color: { dark: "#09090b", light: "#ffffff" } });
 
   const plans: PlanCard[] = [
@@ -117,7 +117,7 @@ export default async function V2Home() {
         <div className="v2-stage mx-auto max-w-[84rem]">
           <div className={`${wrap} grid items-center gap-10 pb-0 pt-12 sm:pt-16 lg:grid-cols-[1.05fr_0.95fr] lg:gap-6 lg:pb-0 lg:pt-20`}>
             <div className="min-w-0 pb-2 text-center lg:pb-24 lg:text-left">
-              <Link href="/launch" className="v2-glass inline-flex min-h-9 items-center gap-2 rounded-full py-1 pl-1.5 pr-3.5 text-xs font-bold sm:text-sm">
+              <Link href="/v2/launch" className="v2-glass inline-flex min-h-9 items-center gap-2 rounded-full py-1 pl-1.5 pr-3.5 text-xs font-bold sm:text-sm">
                 <span className="rounded-full bg-blue-600 px-2.5 py-1 text-[11px] font-extrabold leading-none text-white">First 60 venues</span>
                 Pro free for 12 months
                 <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
@@ -130,7 +130,7 @@ export default async function V2Home() {
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
                 <Link href="/auth/register?as=business" className="v2-btn">Start free trial</Link>
-                <Link href="/explore" className="v2-btn-white shadow-[0_0_0_1px_rgb(9_9_11/0.08)]">Book a slot</Link>
+                <Link href="/v2/explore" className="v2-btn-white shadow-[0_0_0_1px_rgb(9_9_11/0.08)]">Book a slot</Link>
               </div>
               <dl className="mx-auto mt-10 grid max-w-md grid-cols-3 gap-3 text-left lg:mx-0">
                 {[["RM79", "a month to start"], [`${TRIAL_DAYS} days`, "free on every package"], ["2%", "on online bookings only"]].map(([k, v]) => (
@@ -183,14 +183,14 @@ export default async function V2Home() {
             <h2 className={h2}>Built for any venue that sells time</h2>
             <p className={`${lead} mt-4`}>A court by the hour, a chair for forty minutes or an arena for the group. If your business runs on slots, it fits.</p>
           </div>
-          <Link href="/explore" className="v2-btn-soft">Explore venues</Link>
+          <Link href="/v2/explore" className="v2-btn-soft">Explore venues</Link>
         </Reveal>
         <ul className="v2-rail mt-9 sm:mt-12">
           {TYPES.map((c, k) => {
             const n = counts[c.id] ?? 0;
             return (
               <Reveal as="li" key={c.id} delay={k * 80}>
-                <Link href={n > 0 ? `/explore?category=${c.id}` : "/business"} className="v2-photo v2-lift aspect-[3/4]">
+                <Link href={n > 0 ? `/v2/explore?category=${c.id}` : "/v2/business"} className="v2-photo v2-lift aspect-[3/4]">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={c.img} alt={c.alt} loading="lazy" />
                   {n > 0 ? <span className="v2-over v2-glass-dark left-3.5 top-3.5 rounded-full px-3 py-1.5 text-xs font-bold">{n} to book now</span> : null}
@@ -285,11 +285,11 @@ export default async function V2Home() {
         <section className={`${wrap} pt-16 sm:pt-24`}>
           <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
             <h2 className={h2}>Book one now</h2>
-            <Link href="/explore" className="v2-btn-soft">See all venues</Link>
+            <Link href="/v2/explore" className="v2-btn-soft">See all venues</Link>
           </div>
           <div className="mt-9 grid gap-4 sm:grid-cols-2 lg:grid-cols-3 lg:gap-5">
             {venues.map((v) => (
-              <Link key={v.id} href={`/v/${v.slug}`} className="v2-card v2-lift group block overflow-hidden p-2.5">
+              <Link key={v.id} href={`/v2/v/${v.slug}`} className="v2-card v2-lift group block overflow-hidden p-2.5">
                 <span className="relative block aspect-[16/11] overflow-hidden rounded-[20px] bg-zinc-200 dark:bg-zinc-800">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {v.cover_image ? <img src={v.cover_image} alt={v.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : null}
@@ -319,7 +319,7 @@ export default async function V2Home() {
           <Reveal>
             <h2 className={h2}>Live in an afternoon</h2>
             <p className={`${lead} mt-4`}>Add your courts, chairs or stations, set your hours and prices, and share the link. There is nothing to install.</p>
-            <Link href="/business" className="v2-btn-ink mt-8">See everything for venues</Link>
+            <Link href="/v2/business" className="v2-btn-ink mt-8">See everything for venues</Link>
           </Reveal>
           <ol className="v2-card divide-y divide-[var(--v2-line)] px-6 sm:px-8">
             {STEPS.map(([title, body], k) => (
@@ -344,7 +344,7 @@ export default async function V2Home() {
         <div className="flex flex-col items-center">
           <PlanSwitch plans={plans} />
         </div>
-        <p className="mt-6 text-center"><Link href="/pricing" className="text-sm font-bold text-blue-600 hover:underline dark:text-blue-400">Compare every feature</Link></p>
+        <p className="mt-6 text-center"><Link href="/v2/pricing" className="text-sm font-bold text-blue-600 hover:underline dark:text-blue-400">Compare every feature</Link></p>
       </section>
 
       {/* Closing call */}

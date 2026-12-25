@@ -78,7 +78,7 @@ export function PlanSwitch({ plans }: { plans: PlanCard[] }) {
         {plans.map((p) => {
           const showYear = yearly && p.yearly;
           return (
-            <article key={p.id} className={`flex flex-col p-6 sm:p-8 ${p.featured ? "v2-ink-card" : "v2-card"}`}>
+            <article key={p.id} className={`flex flex-col p-6 text-left sm:p-8 ${p.featured ? "v2-ink-card" : "v2-card"}`}>
               <div className="flex min-h-7 items-center justify-between gap-3">
                 <h3 className="text-lg font-extrabold tracking-tight">{p.name}</h3>
                 {p.featured ? <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold leading-none text-blue-700">Most venues pick this</span> : null}
