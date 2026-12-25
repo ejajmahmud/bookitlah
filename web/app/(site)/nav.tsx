@@ -4,10 +4,10 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 
 const LINKS = [
-  { href: "/v2/explore", label: "Explore" },
-  { href: "/v2/business", label: "For venues" },
-  { href: "/v2/pricing", label: "Pricing" },
-  { href: "/v2/launch", label: "Founding offer" },
+  { href: "/explore", label: "Explore" },
+  { href: "/business", label: "For venues" },
+  { href: "/pricing", label: "Pricing" },
+  { href: "/launch", label: "Founding offer" },
 ];
 
 const ICONS = {
@@ -36,11 +36,11 @@ export function NavLinks() {
 /** Tab bar on phones and tablets. It steps aside on a booking page, where the Book button takes its place. */
 export function TabBar({ account }: { account: { href: string; label: string } }) {
   const path = usePathname();
-  if (path.startsWith("/v2/v/")) return null;
+  if (path.startsWith("/v/")) return null;
   const tabs = [
-    { href: "/v2", label: "Home", icon: "home", on: path === "/v2" },
-    { href: "/v2/explore", label: "Explore", icon: "search", on: path.startsWith("/v2/explore") },
-    { href: "/v2/pricing", label: "Pricing", icon: "tag", on: path.startsWith("/v2/pricing") },
+    { href: "/", label: "Home", icon: "home", on: path === "/" },
+    { href: "/explore", label: "Explore", icon: "search", on: path.startsWith("/explore") },
+    { href: "/pricing", label: "Pricing", icon: "tag", on: path.startsWith("/pricing") },
     { href: account.href, label: account.label, icon: "user", on: false },
   ] as const;
   return (

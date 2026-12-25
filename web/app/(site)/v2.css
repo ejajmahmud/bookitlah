@@ -199,7 +199,7 @@
   .v2-float, .v2-float-2 { animation: none; }
   .v2-photo img, .v2-lift, .v2-btn, .v2-btn-ink, .v2-btn-soft, .v2-btn-white { transition: none; }
 }
-@media print { .v2-nav, .v2-tabbar { display: none; } }
+@media print { .v2-nav, .v2-tabbar { display: none; } .v2 { background: #fff; } }
 
 /* ---- Shared pieces for the inner pages ---- */
 

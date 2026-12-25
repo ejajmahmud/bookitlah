@@ -226,7 +226,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           ) : null}
         </div>
       </div>
-      <p className="bk-muted mt-4 text-center text-xs">Questions about this booking? Contact {b.outlet_name}{b.outlet_phone ? ` on ${b.outlet_phone}` : ""}.</p>
+      <p className="no-print bk-muted mt-4 text-center text-xs">Questions about this booking? Contact {b.outlet_name}{b.outlet_phone ? ` on ${b.outlet_phone}` : ""}.</p>
     </main>
   );
 }

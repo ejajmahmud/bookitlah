@@ -27,7 +27,7 @@ export function Chevron() {
 /** A venue as a card: photo, name, area and the starting price. */
 export function VenueTile({ v, category, from = "from" }: { v: any; category?: string; from?: string }) {
   return (
-    <Link href={`/v2/v/${v.slug}`} className="v2-card v2-lift group block overflow-hidden p-2.5">
+    <Link href={`/v/${v.slug}`} className="v2-card v2-lift group block overflow-hidden p-2.5">
       <span className="relative block aspect-[16/11] overflow-hidden rounded-[20px] bg-zinc-200 dark:bg-zinc-800">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {coverFor(v) ? <img src={coverFor(v)!} alt={v.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : null}
