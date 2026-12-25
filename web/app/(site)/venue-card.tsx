@@ -1,3 +1,4 @@
+import { coverFor } from "@/lib/cover";
 import { mapsUrl } from "@/lib/public";
 import { rm } from "@/lib/util";
 import Link from "next/link";
@@ -7,7 +8,7 @@ export function VenueCard({ v, labels }: { v: any; labels: { from: string; book:
     <article className="group flex flex-col overflow-hidden rounded-2xl bk-lift border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
       <Link href={`/v/${v.slug}`} className="relative block aspect-[16/10] overflow-hidden bg-zinc-100 dark:bg-zinc-800">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {v.cover_image ? <img src={v.cover_image} alt={v.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" /> : null}
+        {coverFor(v) ? <img src={coverFor(v)!} alt={v.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" /> : null}
         <span className="absolute left-3 top-3 rounded-full bg-white/95 px-2.5 py-1 text-xs font-bold text-zinc-900">{labels.category}</span>
       </Link>
       <div className="flex flex-1 flex-col p-4">

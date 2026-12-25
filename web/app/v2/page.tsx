@@ -1,3 +1,4 @@
+import { coverFor } from "@/lib/cover";
 import { CalendarMock, PosMock } from "@/components/illustrations";
 import { Reveal } from "@/components/reveal";
 import { soon } from "@/lib/live";
@@ -292,7 +293,7 @@ export default async function V2Home() {
               <Link key={v.id} href={`/v2/v/${v.slug}`} className="v2-card v2-lift group block overflow-hidden p-2.5">
                 <span className="relative block aspect-[16/11] overflow-hidden rounded-[20px] bg-zinc-200 dark:bg-zinc-800">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  {v.cover_image ? <img src={v.cover_image} alt={v.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : null}
+                  {coverFor(v) ? <img src={coverFor(v)!} alt={v.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : null}
                   <span className="v2-glass-dark absolute left-2.5 top-2.5 rounded-full px-3 py-1.5 text-xs font-bold">{CAT_LABEL[v.category] ?? "Venue"}</span>
                 </span>
                 <span className="flex items-end justify-between gap-3 px-3 pb-3 pt-4">

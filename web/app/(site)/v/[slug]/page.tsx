@@ -1,3 +1,4 @@
+import { coverFor } from "@/lib/cover";
 import { Submit } from "@/components/client";
 import { Field, Notice } from "@/components/ui";
 import { availability, depositFor, intervalsFor, MAX_ADVANCE_DAYS } from "@/lib/booking";
@@ -64,7 +65,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
       <VenueJsonLd venue={venue} />
       <section className="relative bg-zinc-950">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {outlet.cover_image ? <img src={outlet.cover_image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" /> : null}
+        {coverFor(outlet) ? <img src={coverFor(outlet)!} alt="" className="absolute inset-0 h-full w-full object-cover opacity-60" /> : null}
         <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/55 to-zinc-950/10" />
         <div className="relative mx-auto max-w-6xl px-4 pb-10 pt-28 sm:px-6 sm:pb-12 sm:pt-44">
           <p className="text-xs font-bold uppercase tracking-widest text-blue-300">{t(`cat_${outlet.category}` as any)}</p>

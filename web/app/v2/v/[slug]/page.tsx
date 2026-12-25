@@ -1,3 +1,4 @@
+import { coverFor } from "@/lib/cover";
 import { bookAction, waitlistAction } from "@/app/(site)/v/[slug]/actions";
 import { VenueJsonLd } from "@/app/(site)/v/[slug]/json-ld";
 import { Submit } from "@/components/client";
@@ -80,7 +81,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
       <section className="px-3 pt-4 sm:px-5 sm:pt-5">
         <div className="relative mx-auto max-w-[84rem] overflow-hidden rounded-[30px] bg-zinc-950 sm:rounded-[40px]">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          {outlet.cover_image ? <img src={outlet.cover_image} alt="" className="absolute inset-0 h-full w-full object-cover opacity-70" /> : null}
+          {coverFor(outlet) ? <img src={coverFor(outlet)!} alt="" className="absolute inset-0 h-full w-full object-cover opacity-70" /> : null}
           <div className="absolute inset-0 bg-gradient-to-t from-zinc-950 via-zinc-950/60 to-zinc-950/10" />
           <div className="relative mx-auto max-w-6xl px-5 pb-7 pt-5 sm:px-8 sm:pb-10 sm:pt-7">
             <Link href="/v2/explore" className="v2-glass-dark inline-flex min-h-10 items-center gap-1.5 rounded-full pl-3 pr-4 text-sm font-bold">

@@ -1,3 +1,4 @@
+import { coverFor } from "@/lib/cover";
 import { rm } from "@/lib/util";
 import Link from "next/link";
 import type { ReactNode } from "react";
@@ -29,7 +30,7 @@ export function VenueTile({ v, category, from = "from" }: { v: any; category?: s
     <Link href={`/v2/v/${v.slug}`} className="v2-card v2-lift group block overflow-hidden p-2.5">
       <span className="relative block aspect-[16/11] overflow-hidden rounded-[20px] bg-zinc-200 dark:bg-zinc-800">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        {v.cover_image ? <img src={v.cover_image} alt={v.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : null}
+        {coverFor(v) ? <img src={coverFor(v)!} alt={v.name} loading="lazy" className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105" /> : null}
         <span className="v2-glass-dark absolute left-2.5 top-2.5 rounded-full px-3 py-1.5 text-xs font-bold">{category ?? CAT_LABEL[v.category] ?? "Venue"}</span>
         {v.rating ? <span className="v2-glass-dark absolute right-2.5 top-2.5 rounded-full px-3 py-1.5 text-xs font-bold" aria-label={`Rated ${v.rating} out of 5 from ${v.review_count} reviews`}>★ {v.rating}</span> : null}
       </span>
