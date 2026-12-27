@@ -40,7 +40,7 @@ export default async function Closing({ searchParams }: { searchParams: Search }
       </PageHeader>
       <Notice ok={p.ok} err={p.err} />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
-        <Card title="Counter takings" sub="Paid at the counter on this day. Online payments are not included.">
+        <Card title="Takings for the day" sub="Counter sales by payment method, then bookings paid online.">
           <div className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 dark:border-blue-900 dark:bg-blue-950">
             <div className="text-xs font-semibold uppercase tracking-wide text-blue-800 dark:text-blue-300">Expected cash in the till</div>
             <div className="mt-1 break-words text-2xl font-bold text-zinc-950 dark:text-white">{rm(takings.cashCents)}</div>
@@ -62,7 +62,16 @@ export default async function Closing({ searchParams }: { searchParams: Search }
               <dt className="font-bold text-zinc-950 dark:text-white">Total at the counter</dt>
               <dd className="font-bold text-zinc-950 dark:text-white">{rm(takings.totalCents)}</dd>
             </div>
+            <div className="flex items-center justify-between gap-3 py-2">
+              <dt className="text-zinc-800 dark:text-zinc-200">Paid online <span className="bk-muted text-xs">({takings.onlineCount} payment{takings.onlineCount === 1 ? "" : "s"}, not in the till)</span></dt>
+              <dd className="font-semibold text-zinc-950 dark:text-white">{rm(takings.onlineCents)}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-3 py-2">
+              <dt className="font-bold text-zinc-950 dark:text-white">Total for the day</dt>
+              <dd className="font-bold text-zinc-950 dark:text-white">{rm(takings.dayCents)}</dd>
+            </div>
           </dl>
+          <p className="bk-muted mt-3 text-xs">Using another POS for food, drinks or retail? Add the total for the day to that POS tally as one line. Only the cash figure belongs in the drawer count.</p>
           {saved ? (
             <div className="mt-4 rounded-xl border border-zinc-200 px-4 py-3 text-sm dark:border-zinc-800">
               <div className="flex flex-wrap items-center justify-between gap-2">

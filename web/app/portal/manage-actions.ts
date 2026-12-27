@@ -84,10 +84,34 @@ export async function saveResourceAction(fd: FormData) {
   const id = str(fd, "id", 60);
   const name = str(fd, "name", 60);
   if (!name) back("/portal/services", { err: "Enter a name." });
-  const vals = [name, str(fd, "kind", 20) || "court", int(fd, "sort", 0)];
-  if (id) await q("UPDATE resources SET name=$1, kind=$2, sort=$3 WHERE id=$4 AND outlet_id=$5", [...vals, id, ctx.outlet.id]);
-  else await q("INSERT INTO resources (name, kind, sort, outlet_id) VALUES ($1,$2,$3,$4)", [...vals, ctx.outlet.id]);
-  back("/portal/services", { ok: "Saved." });
+  const vals = [name, str(fd, "kind", 20) || "court", int(fd, "sort", 0), str(fd, "online") !== "0"];
+  if (id) await q("UPDATE resources SET name=$1, kind=$2, sort=$3, online=$4 WHERE id=$5 AND outlet_id=$6", [...vals, id, ctx.outlet.id]);
+  else await q("INSERT INTO resources (name, kind, sort, online, outlet_id) VALUES ($1,$2,$3,$4,$5)", [...vals, ctx.outlet.id]);
+  await audit(ctx, "resource.saved", `${name}: ${vals[3] ? "bookable online" : "walk-in only"}`);
+  back("/portal/services", { ok: vals[3] ? "Saved." : `Saved. ${name} is walk-in only and is hidden from online booking.` });
+}
+
+/** Hours kept for walk-ins: customers cannot book them online, staff still can at the counter. */
+export async function saveWalkinWindowAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  const from = parseHhmm(str(fd, "from", 5));
+  const to = parseHhmm(str(fd, "to", 5));
+  if (from == null || to == null || to <= from) back("/portal/services", { err: "Enter a start time and a later end time." });
+  const days = fd.getAll("day").map((d) => Number(d)).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6);
+  if (!days.length) back("/portal/services", { err: "Tick at least one day." });
+  const rid = str(fd, "resource", 60);
+  const resource = rid ? await q1<any>("SELECT id, name FROM resources WHERE id = $1 AND outlet_id = $2 AND active", [rid, ctx.outlet.id]) : null;
+  if (rid && !resource) back("/portal/services", { err: "Choose a court from this outlet." });
+  await q("INSERT INTO walkin_windows (outlet_id, resource_id, days, start_min, end_min) VALUES ($1,$2,$3,$4,$5)", [ctx.outlet.id, resource?.id ?? null, JSON.stringify(days), from, to]);
+  await audit(ctx, "walkin_window.added", `${resource?.name ?? "All"} ${str(fd, "from", 5)} to ${str(fd, "to", 5)}`);
+  back("/portal/services", { ok: "Saved. Those hours are hidden from online booking. Bookings already made online are kept." });
+}
+
+export async function removeWalkinWindowAction(fd: FormData) {
+  const ctx = await portalCtx({ minRole: "manager" });
+  await q("DELETE FROM walkin_windows WHERE id = $1 AND outlet_id = $2", [str(fd, "id", 60), ctx.outlet.id]);
+  await audit(ctx, "walkin_window.removed", "");
+  back("/portal/services", { ok: "Removed. Those hours can be booked online again." });
 }
 
 export async function saveAddonAction(fd: FormData) {

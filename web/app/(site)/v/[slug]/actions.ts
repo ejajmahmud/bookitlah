@@ -16,7 +16,8 @@ export async function bookAction(fd: FormData) {
   const slug = str(fd, "slug", 80);
   const serviceId = str(fd, "service", 60);
   const date = str(fd, "date", 10);
-  const here = `${str(fd, "base", 4) === "/v2" ? "/v2" : ""}/v/${slug}?service=${serviceId}&date=${date}`;
+  const counter = str(fd, "src", 10) === "counter";
+  const here = `${str(fd, "base", 4) === "/v2" ? "/v2" : ""}/v/${slug}?service=${serviceId}&date=${date}${counter ? "&src=counter" : ""}`;
   const venue = await getVenue(slug);
   if (!venue) redirect("/explore");
   if (!(await rateLimit(`book:${await clientIp()}`, 12, 3600))) back(here, { err: "Too many bookings from this connection. Please try again later." });
@@ -38,7 +39,7 @@ export async function bookAction(fd: FormData) {
       date,
       startMin: start,
       customer: { name, phone, email, userId: user?.id ?? null },
-      source: "online",
+      source: counter ? "counter_qr" : "online",
       addonIds: fd.getAll("addon").map(String).slice(0, 10),
       notes: str(fd, "notes", 300),
       promoCode: str(fd, "promo", 40),

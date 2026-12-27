@@ -35,7 +35,14 @@ export async function counterTakings(outletId: string, date: string) {
     }),
     ...rows.filter((r) => !known.has(r.method)).map((r) => ({ key: r.method, label: r.method || "Other", cents: r.cents, count: r.n })),
   ];
-  return { byMethod, cashCents: byMethod.find((m) => m.key === "cash")?.cents ?? 0, totalCents: byMethod.reduce((s, m) => s + m.cents, 0) };
+  // Paid online on this day. It never touches the till, so it sits outside the cash count.
+  const online = await q1<{ cents: number; n: number }>(
+    `SELECT COALESCE(SUM(amount_cents),0)::int AS cents, COUNT(*)::int AS n FROM payments
+     WHERE outlet_id = $1 AND date = $2 AND status = 'paid' AND online = true AND purpose <> 'subscription'`,
+    [outletId, date]
+  );
+  const totalCents = byMethod.reduce((s, m) => s + m.cents, 0);
+  return { byMethod, cashCents: byMethod.find((m) => m.key === "cash")?.cents ?? 0, totalCents, onlineCents: online?.cents ?? 0, onlineCount: online?.n ?? 0, dayCents: totalCents + (online?.cents ?? 0) };
 }
 
 /** Save the closing for one outlet and day. Saving again for the same day replaces the earlier count. */

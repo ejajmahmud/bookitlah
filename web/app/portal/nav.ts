@@ -32,6 +32,7 @@ export const NAV: NavItem[] = [
   { group: "Grow", href: "/portal/whatsapp", label: "WhatsApp", minRole: "manager", feature: "whatsapp" },
   { group: "Grow", href: "/portal/ai", label: "AI Assistant", minRole: "manager", feature: "ai" },
   { group: "Business", href: "/portal/outlets", label: "Outlets", minRole: "owner" },
+  { group: "Business", href: "/portal/integrations", label: "Integrations", minRole: "owner" },
   { group: "Business", href: "/portal/developers", label: "API and webhooks", minRole: "owner", feature: "api" },
   { group: "Business", href: "/portal/settings", label: "Settings", minRole: "manager" },
   { group: "Business", href: "/portal/billing", label: "Billing", minRole: "owner" },

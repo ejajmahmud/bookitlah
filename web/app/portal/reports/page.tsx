@@ -49,7 +49,7 @@ const METHOD_LABEL: Record<string, string> = {
   online: "Online payment",
   other: "Other",
 };
-const SOURCE_LABEL: Record<string, string> = { online: "Online", counter: "Counter", whatsapp: "WhatsApp", api: "API" };
+const SOURCE_LABEL: Record<string, string> = { online: "Online", counter: "Counter", counter_qr: "Counter QR", whatsapp: "WhatsApp", api: "API" };
 const STATUS_LABEL: Record<string, string> = {
   confirmed: "Confirmed",
   checked_in: "Checked in",

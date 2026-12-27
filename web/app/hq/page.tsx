@@ -10,9 +10,9 @@ import { requireHq } from "@/lib/session";
 import { myNow, rm } from "@/lib/util";
 import Link from "next/link";
 import { logoutAction } from "../auth/actions";
-import { GROUPS, type Group, launchState, launchVenues, minPaidMonths } from "@/lib/launch";
+import { getSetting, GROUPS, type Group, launchState, launchVenues, minPaidMonths } from "@/lib/launch";
 import { LAUNCH_INACTIVE_DAYS } from "@/lib/plans";
-import { impersonateAction, launchSettingAction, markReturnedAction, releasePlaceAction, setPublishedAction, updateBusinessAction } from "./actions";
+import { counterQrSettingAction, impersonateAction, launchSettingAction, markReturnedAction, releasePlaceAction, setPublishedAction, updateBusinessAction } from "./actions";
 
 export const metadata = { title: "Zylax HQ", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -43,6 +43,10 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
     q<any>("SELECT a.*, b.name AS business FROM audit_log a LEFT JOIN businesses b ON b.id = a.business_id WHERE a.action LIKE 'hq.%' ORDER BY a.created_at DESC LIMIT 15"),
   ]);
   const [launch, founders] = await Promise.all([launchState(), launchVenues()]);
+  const [counterQrPct, posRequests] = await Promise.all([
+    getSetting("counter_qr_commission_pct", ""),
+    q<any>("SELECT r.*, b.name AS business FROM integration_requests r JOIN businesses b ON b.id = r.business_id ORDER BY r.created_at DESC LIMIT 30"),
+  ]);
   const paying = businesses.filter((b) => b.status === "active" || b.status === "past_due");
   const mrr = paying.reduce((s, b) => s + (b.billing_cycle === "yearly" ? Math.round(planPriceCents(b) / 12) : planPriceCents(b)), 0);
   const sel = p.b ? businesses.find((b) => b.id === p.b) : null;
@@ -167,6 +171,16 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
           ) : <p className="bk-muted text-sm">No server errors recorded.</p>}
         </Card>
         <div className="mt-5 grid gap-5 xl:grid-cols-3">
+          <Card title="Counter QR commission" sub="For walk-ins who pay online through the QR at the counter.">
+            <form action={counterQrSettingAction} className="flex flex-wrap items-end gap-2 text-sm">
+              <label className="flex flex-col gap-1"><span className="font-semibold">Rate (%)</span><input name="pct" inputMode="decimal" defaultValue={counterQrPct} placeholder="Standard" className="bk-input !w-28" /></label>
+              <Submit className="bk-btn-ghost bk-btn-sm">Save</Submit>
+            </form>
+            <p className="bk-muted mt-2 text-xs">Empty charges each venue its standard commission. 0 makes counter QR payments free of commission. Counter QR bookings are for today only.</p>
+          </Card>
+          <Card title="POS connection requests" sub="Which POS venues want connected.">
+            {posRequests.length ? <ul className="space-y-3 text-sm">{posRequests.map((r) => <li key={r.id}><strong>{r.pos_name}</strong> <span className="bk-muted">· {r.business} · {r.by_name}</span>{r.contact ? <div className="bk-muted text-xs">Contact: {r.contact}</div> : null}{r.note ? <p className="mt-0.5 text-zinc-700 dark:text-zinc-300">{r.note}</p> : null}</li>)}</ul> : <p className="bk-muted text-sm">No requests yet.</p>}
+          </Card>
           <Card title="Platform connections">
             <div className="space-y-2">
               {flag(mailConfigured(), "Email (Microsoft 365)")}

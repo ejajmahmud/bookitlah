@@ -72,6 +72,9 @@ export default async function SharePage({ searchParams }: { searchParams: Search
 
   const qr = await QRCode.toString(url, { type: "svg", margin: 1, width: 220 });
   const qrDownload = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await QRCode.toString(url, { type: "svg", margin: 2, width: 1024 }))}`;
+  const counterUrl = `${url}${url.includes("?") ? "&" : "?"}src=counter`;
+  const counterQr = await QRCode.toString(counterUrl, { type: "svg", margin: 1, width: 220 });
+  const counterQrDownload = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(await QRCode.toString(counterUrl, { type: "svg", margin: 2, width: 1024 }))}`;
   const texts = captions(o.name, url);
   const frameCode = iframeSnippet({ appBase: base, slug: o.slug, venueName: o.name, theme, accent });
   const buttonCode = buttonSnippet({ appBase: base, slug: o.slug, venueName: o.name, accent });
@@ -194,6 +197,12 @@ export default async function SharePage({ searchParams }: { searchParams: Search
             <div className="mx-auto w-fit rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700" role="img" aria-label={`QR code for ${shortLink(url)}`} dangerouslySetInnerHTML={{ __html: qr }} />
             <p className="bk-muted mt-3 break-all text-center text-xs">{shortLink(url)}</p>
             <a href={qrDownload} download={`${o.slug}-booking-qr.svg`} className="bk-btn-ghost mt-3 w-full">Download SVG</a>
+          </Card>
+
+          <Card title="Counter QR for walk-ins" sub="Stand this at the counter. A walk-in scans it, picks a free time today and books on their own phone, so staff only check the ticket.">
+            <div className="mx-auto w-fit rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700" role="img" aria-label="Counter QR code for walk-in bookings" dangerouslySetInnerHTML={{ __html: counterQr }} />
+            <p className="bk-muted mt-3 text-xs">It books today only, and these bookings are labelled Counter QR in your reports.{o.gateway_active ? "" : " Online payment is not connected, so the customer still pays at the counter."}</p>
+            <a href={counterQrDownload} download={`${o.slug}-counter-qr.svg`} className="bk-btn-ghost mt-3 w-full">Download SVG</a>
           </Card>
 
           <Card title="Printable posters" sub="Each opens ready to print, with your venue name, QR code and opening hours.">

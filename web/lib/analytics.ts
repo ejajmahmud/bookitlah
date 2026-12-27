@@ -127,9 +127,9 @@ export async function revenueByMethod(outletIds: string[], from: string, to: str
   );
 }
 
-export const SOURCES = ["online", "counter", "whatsapp", "api"] as const;
+export const SOURCES = ["online", "counter", "counter_qr", "whatsapp", "api"] as const;
 
-/** Bookings kept by where they came from. Always returns all four sources, zero when unused. */
+/** Bookings kept by where they came from. Always returns every source, zero when unused. */
 export async function bookingsBySource(outletIds: string[], from: string, to: string): Promise<{ source: string; bookings: number; value: number }[]> {
   const rows = await q<any>(
     `SELECT source, COUNT(*)::int AS bookings, COALESCE(SUM(price_cents),0)::int AS value

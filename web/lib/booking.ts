@@ -7,6 +7,7 @@ import { addDays, instantOf, myNow, normPhone, randomCode, weekdayOf } from "@/l
 export const GRID = 15;
 export const HOLD_MINUTES = 15;
 export const MAX_ADVANCE_DAYS = 60;
+export const WALKIN_NAME = "Walk-in";
 
 export class BookingError extends Error {
   constructor(public code: "SLOT_TAKEN" | "CLOSED" | "PAST" | "INVALID" | "NOT_FOUND" | "TOO_LATE" | "PROMO") {
@@ -56,9 +57,23 @@ function gridSlots(startMin: number, endMin: number) {
   return out;
 }
 
-async function resourcesFor(db: Queryable, outletId: string, service: any) {
-  const rows = await db.query<any>("SELECT * FROM resources WHERE outlet_id = $1 AND active ORDER BY sort, name", [outletId]);
+async function resourcesFor(db: Queryable, outletId: string, service: any, onlineOnly = false) {
+  let rows = await db.query<any>("SELECT * FROM resources WHERE outlet_id = $1 AND active ORDER BY sort, name", [outletId]);
+  // A court kept for walk-ins is never offered to customers booking for themselves.
+  if (onlineOnly) rows = rows.filter((r) => r.online !== false);
   return service?.resource_kind ? rows.filter((r) => r.kind === service.resource_kind) : rows;
+}
+
+export interface WalkinWindow { resource_id: string | null; days: number[]; start_min: number; end_min: number }
+
+export async function walkinWindows(db: Queryable, outletId: string) {
+  return db.query<WalkinWindow>("SELECT resource_id, days, start_min, end_min FROM walkin_windows WHERE outlet_id = $1", [outletId]);
+}
+
+/** True when a time on a court falls in hours the venue keeps for walk-ins, so it cannot be booked online. */
+export function walkinOnly(windows: WalkinWindow[], resourceId: string, date: string, startMin: number, endMin: number) {
+  const wd = weekdayOf(date);
+  return windows.some((w) => (w.resource_id == null || w.resource_id === resourceId) && (w.days ?? []).includes(wd) && startMin < w.end_min && endMin > w.start_min);
 }
 
 /** Release slots held by unpaid online bookings whose hold has run out. */
@@ -84,12 +99,13 @@ export interface Slot {
 }
 
 /** Free start times for a service on a date. */
-export async function availability(outlet: any, service: any, date: string, business: any): Promise<Slot[]> {
+export async function availability(outlet: any, service: any, date: string, business: any, opts: { counter?: boolean } = {}): Promise<Slot[]> {
   const now = myNow();
   if (date < now.date || date > addDays(now.date, MAX_ADVANCE_DAYS)) return [];
   await releaseExpiredHolds();
-  const resources = await resourcesFor({ query: q }, outlet.id, service);
+  const resources = await resourcesFor({ query: q }, outlet.id, service, !opts.counter);
   if (resources.length === 0) return [];
+  const windows = opts.counter ? [] : await walkinWindows({ query: q }, outlet.id);
   const ids = resources.map((r) => r.id);
   const taken = await q<{ resource_id: string; slot_min: number }>(
     "SELECT resource_id, slot_min FROM booking_slots WHERE date = $1 AND resource_id = ANY($2)",
@@ -110,7 +126,7 @@ export async function availability(outlet: any, service: any, date: string, busi
     for (let start = open; start + dur <= close; start += step) {
       if (date === now.date && start <= now.minutes) continue;
       const need = gridSlots(start, start + dur);
-      const free = ids.filter((id) => !need.some((m) => busy.get(id)?.has(m)));
+      const free = ids.filter((id) => !need.some((m) => busy.get(id)?.has(m)) && !walkinOnly(windows, id, date, start, start + dur));
       if (free.length === 0) continue;
       const p = priceAt(service, rules, date, start);
       slots.push({ start, end: start + dur, cents: p.cents, peak: p.rule?.adjust_pct ?? 0, free });
@@ -136,6 +152,11 @@ export async function upsertCustomer(
   const email = (c.email ?? "").trim().toLowerCase();
   const fresh = () => insertCustomer(db, businessId, c.name, phone, email, c.userId ?? null);
   let row: any = null;
+  // A walk-in who gives no details shares one "Walk-in" record, so the customer list does not fill with blanks.
+  if (trusted && !phone && !email && c.name.trim() === WALKIN_NAME) {
+    row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND name = $2 AND phone = '' AND email = '' ORDER BY created_at LIMIT 1", [businessId, WALKIN_NAME]))[0];
+    return row ?? fresh();
+  }
   if (phone) row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND phone = $2 ORDER BY created_at LIMIT 1", [businessId, phone]))[0];
   if (!trusted && row && row.email && email && row.email !== email) {
     row = (await db.query("SELECT * FROM customers WHERE business_id = $1 AND phone = $2 AND email = $3 LIMIT 1", [businessId, phone, email]))[0] ?? null;
@@ -176,7 +197,8 @@ export interface NewBooking {
   resourceId?: string | null;
   memberId?: string | null;
   customer: { name: string; phone?: string; email?: string; userId?: string | null };
-  source: "online" | "counter" | "whatsapp" | "api";
+  /** "counter_qr" is a walk-in who booked on their own phone from the QR at the counter. */
+  source: "online" | "counter" | "whatsapp" | "api" | "counter_qr";
   addonIds?: string[];
   notes?: string;
   /** Number of people, for a service priced per person. */
@@ -213,9 +235,17 @@ export async function createBooking(input: NewBooking) {
       if (input.source !== "counter" && !onSlotGrid(outlet, date, startMin)) throw new BookingError("INVALID");
 
       const need = gridSlots(startMin, endMin);
-      let candidates = await resourcesFor(db, outlet.id, service);
+      const byCustomer = input.source !== "counter";
+      // The counter QR is for someone standing at the counter, so it only books today.
+      if (input.source === "counter_qr" && date !== now.date) throw new BookingError("INVALID");
+      let candidates = await resourcesFor(db, outlet.id, service, byCustomer);
       if (input.resourceId) candidates = candidates.filter((r) => r.id === input.resourceId);
       if (candidates.length === 0) throw new BookingError("NOT_FOUND");
+      if (byCustomer) {
+        const windows = await walkinWindows(db, outlet.id);
+        candidates = candidates.filter((r) => !walkinOnly(windows, r.id, date, startMin, endMin));
+        if (candidates.length === 0) throw new BookingError("SLOT_TAKEN");
+      }
       const taken = await db.query<{ resource_id: string }>(
         "SELECT DISTINCT resource_id FROM booking_slots WHERE date = $1 AND resource_id = ANY($2) AND slot_min = ANY($3)",
         [date, candidates.map((r) => r.id), need]
@@ -368,7 +398,11 @@ export async function rescheduleBooking(input: { bookingId: string; outlet: any;
           if (priceAt(service, rules, date, startMin).cents !== priceAt(service, rules, b.date, b.start_min).cents) throw new BookingError("PROMO");
         }
       }
-      let candidates = await resourcesFor(db, outlet.id, service);
+      let candidates = await resourcesFor(db, outlet.id, service, Boolean(input.byCustomer));
+      if (input.byCustomer) {
+        const windows = await walkinWindows(db, outlet.id);
+        candidates = candidates.filter((r) => !walkinOnly(windows, r.id, date, startMin, endMin));
+      }
       if (input.resourceId) candidates = candidates.filter((r) => r.id === input.resourceId);
       else candidates = [...candidates].sort((x, y) => Number(y.id === b.resource_id) - Number(x.id === b.resource_id)); // prefer the same court
       if (candidates.length === 0) throw new BookingError("NOT_FOUND");

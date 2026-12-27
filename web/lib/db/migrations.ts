@@ -599,4 +599,31 @@ ALTER TABLE outlets ADD COLUMN gallery JSONB NOT NULL DEFAULT '[]';
 ALTER TABLE outlets ADD COLUMN duitnow_qr TEXT NOT NULL DEFAULT '';
 `,
   },
+  {
+    id: "012_walkin_online_integrations",
+    sql: `
+ALTER TABLE resources ADD COLUMN online BOOLEAN NOT NULL DEFAULT true;
+CREATE TABLE walkin_windows (
+  id ${ID},
+  outlet_id TEXT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+  resource_id TEXT REFERENCES resources(id) ON DELETE CASCADE,
+  days JSONB NOT NULL DEFAULT '[0,1,2,3,4,5,6]',
+  start_min INT NOT NULL,
+  end_min INT NOT NULL,
+  created_at ${TS}
+);
+CREATE INDEX walkin_windows_outlet ON walkin_windows(outlet_id);
+CREATE TABLE integration_requests (
+  id ${ID},
+  business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  pos_name TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '',
+  note TEXT NOT NULL DEFAULT '',
+  by_name TEXT NOT NULL DEFAULT '',
+  created_at ${TS}
+);
+CREATE INDEX integration_requests_business ON integration_requests(business_id)
+`,
+  },
 ];

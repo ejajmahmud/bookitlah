@@ -50,7 +50,7 @@ export default async function Bookings({ searchParams }: { searchParams: Search 
                 {rows.map((b) => (
                   <tr key={b.id}>
                     <td className="whitespace-nowrap font-semibold">{date ? "" : `${b.date} `}{fmtTime(b.start_min)}</td>
-                    <td><a className="bk-link" href={`/booking/${b.code}`} target="_blank" rel="noopener noreferrer">{b.code}</a><div className="bk-muted text-xs">{b.source}</div></td>
+                    <td><a className="bk-link" href={`/booking/${b.code}`} target="_blank" rel="noopener noreferrer">{b.code}</a><div className="bk-muted text-xs">{b.source === "counter_qr" ? "counter QR" : b.source}</div></td>
                     <td>{b.customer_name ?? "Guest"}<div className="bk-muted text-xs">{b.customer_phone ? `+${b.customer_phone}` : ""}</div></td>
                     <td>{b.service_name}{b.notes ? <div className="bk-muted text-xs">{b.notes}</div> : null}</td>
                     <td>{b.resource_name}</td><td>{rm(b.price_cents)}</td><td>{rm(b.paid_cents)}</td>

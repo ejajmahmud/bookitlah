@@ -50,7 +50,9 @@ export default async function VenuePage({ params, searchParams }: Props) {
   const t = tr(lang);
   const today = myNow().date;
   const service = services.find((s) => s.id === p.service) ?? services[0];
-  const date = isDate(p.date) && p.date >= today && p.date <= addDays(today, MAX_ADVANCE_DAYS) ? p.date : today;
+  // Opened from the QR at the counter: a walk-in booking for today.
+  const counter = p.src === "counter";
+  const date = !counter && isDate(p.date) && p.date >= today && p.date <= addDays(today, MAX_ADVANCE_DAYS) ? p.date : today;
   const allSlots = service ? await availability(outlet, service, date, business) : [];
   // Barbershops and salons: the customer may ask for a named person, and then sees only that person's free times.
   const people = service && (outlet.category === "barber" || outlet.category === "salon")
@@ -65,8 +67,8 @@ export default async function VenuePage({ params, searchParams }: Props) {
   const PARTS = [["part_morning", 0, 720], ["part_afternoon", 720, 1020], ["part_evening", 1020, 1441]] as const;
   const user = await currentUser();
   const me = user ? await q1<any>("SELECT name, phone, email FROM users WHERE id = $1", [user.id]) : null;
-  const days = Array.from({ length: 14 }, (_, i) => addDays(today, i));
-  const href = (over: Record<string, string>) => `/v/${slug}?${new URLSearchParams({ service: service?.id ?? "", date, ...(who ? { with: who.id } : {}), ...over })}#book`;
+  const days = counter ? [today] : Array.from({ length: 14 }, (_, i) => addDays(today, i));
+  const href = (over: Record<string, string>) => `/v/${slug}?${new URLSearchParams({ service: service?.id ?? "", date, ...(who ? { with: who.id } : {}), ...(counter ? { src: "counter" } : {}), ...over })}#book`;
   const exampleDeposit = service ? depositFor(outlet, slots[0]?.cents ?? service.price_cents, business) : 0;
   const growth = hasFeature(business, "growth");
   const hasPromo = !!(await q1("SELECT 1 AS x FROM promo_codes WHERE outlet_id = $1 AND active LIMIT 1", [outlet.id]));
@@ -198,6 +200,8 @@ export default async function VenuePage({ params, searchParams }: Props) {
               </Step>
 
               <form action={bookAction} className="space-y-4">
+                {counter ? <input type="hidden" name="src" value="counter" /> : null}
+                {counter ? <p className="v2-card p-4 text-sm font-semibold">You are booking at the counter, for today. Show your ticket to the staff when you are done.</p> : null}
                 {who ? <input type="hidden" name="resource" value={who.id} /> : null}
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="service" value={service.id} />

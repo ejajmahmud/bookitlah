@@ -114,7 +114,13 @@ export async function startBookingPayment(booking: any, outlet: any, customer: {
 async function recordCommission(db: Queryable, pay: any) {
   const month = (pay.date as string).slice(0, 7);
   const biz = (await db.query<{ plan: string }>("SELECT plan FROM businesses WHERE id = $1", [pay.business_id]))[0];
-  const terms = commissionTerms(biz ?? { plan: "starter" });
+  let terms = commissionTerms(biz ?? { plan: "starter" });
+  // A walk-in who paid through the counter QR. HQ may set its own rate for these; with none set, standard terms apply.
+  const src = pay.booking_id ? (await db.query<{ source: string }>("SELECT source FROM bookings WHERE id = $1", [pay.booking_id]))[0]?.source : "";
+  if (src === "counter_qr") {
+    const own = (await db.query<{ value: string }>("SELECT value FROM settings WHERE key = 'counter_qr_commission_pct'"))[0]?.value ?? "";
+    if (own !== "" && Number.isFinite(Number(own))) terms = { ...terms, pct: Math.max(0, Math.min(20, Number(own))) };
+  }
   const used = (await db.query<{ s: number }>("SELECT COALESCE(SUM(fee_cents),0)::int AS s FROM commissions WHERE outlet_id = $1 AND month = $2", [pay.outlet_id, month]))[0].s;
   const raw = Math.round((pay.amount_cents * terms.pct) / 100);
   const fee = terms.capCents == null ? raw : Math.max(0, Math.min(raw, terms.capCents - used));

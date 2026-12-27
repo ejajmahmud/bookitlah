@@ -1,11 +1,12 @@
 "use server";
 
-import { BookingError, createBooking, MAX_ADVANCE_DAYS } from "@/lib/booking";
+import { BookingError, cancelBooking, createBooking, MAX_ADVANCE_DAYS, WALKIN_NAME } from "@/lib/booking";
 import { q, q1 } from "@/lib/db";
 import { emit } from "@/lib/events";
 import { back, int, str } from "@/lib/form";
 import { offerWaitlist, sendBookingConfirmation, sendCancellation } from "@/lib/messages";
-import { refundPayment } from "@/lib/payments";
+import { emailInvoice, refundPayment } from "@/lib/payments";
+import { createOrder, METHODS, PosError } from "@/lib/pos";
 import { cancelSeriesBookings, createSeries, maxWeeksFrom, MAX_SERIES_WEEKS, MIN_SERIES_WEEKS } from "@/lib/recurring";
 import { atLeast, audit, portalCtx } from "@/lib/session";
 import { fmtDate, isDate, myNow, parseHhmm, toCents } from "@/lib/util";
@@ -29,10 +30,13 @@ async function saveCounterBooking(fd: FormData, weeks: number) {
   const ctx = await portalCtx();
   const date = str(fd, "date", 10);
   const start = parseHhmm(str(fd, "time", 5));
-  const name = str(fd, "name", 80);
+  // A walk-in may give no name. They are saved as "Walk-in".
+  const name = str(fd, "name", 80) || WALKIN_NAME;
+  const pay = str(fd, "pay", 20);
   if (!isDate(date) || start == null) back(HERE, { err: "Enter a valid date and time." });
+  if (pay !== "later" && !METHODS.includes(pay as any)) back(HERE, { err: "Choose how this booking is paid, or choose Pay later." });
+  if (weeks > 1 && pay !== "later") back(HERE, { err: "A weekly series is saved unpaid. Choose Pay later, then take payment for each visit at the counter." });
   if (start % 15 !== 0) back(HERE, { err: "Times must be on a 15 minute mark, such as 10:00, 10:15 or 10:30." });
-  if (name.length < 2) back(HERE, { err: "Enter the customer's name." });
   if (weeks > 1) {
     if (!Number.isInteger(weeks) || weeks < MIN_SERIES_WEEKS || weeks > MAX_SERIES_WEEKS) back(HERE, { err: "Choose how many weeks to repeat." });
     if (date < myNow().date) back(HERE, { err: BOOKING_ERRORS.PAST });
@@ -64,11 +68,26 @@ async function saveCounterBooking(fd: FormData, weeks: number) {
   try {
     if (weeks <= 1) {
       const { booking } = await createBooking({ ...input, source: "counter" });
+      let receipt = "";
+      if (pay !== "later" && booking.price_cents > 0) {
+        try {
+          const sale = await createOrder({ business: ctx.business, outlet: ctx.outlet, lines: [{ kind: "booking", id: booking.id, qty: 1 }], method: pay, memberId: ctx.member?.id ?? null, customer: input.customer, byName: ctx.user.name });
+          receipt = sale.invoice.id;
+          if (sale.customer?.email) await emailInvoice(sale.invoice.id).catch(() => {});
+          await audit(ctx, "pos.sale", `${sale.order.code} total ${sale.order.total_cents}`);
+        } catch (e) {
+          // The sale did not go through, so the slot goes back on the calendar.
+          await cancelBooking(booking.id).catch(() => {});
+          if (e instanceof PosError) back(HERE, { err: `${e.message} Nothing was booked.` });
+          throw e;
+        }
+      }
       await sendBookingConfirmation(booking.id).catch(() => {});
       await emit(ctx.business.id, "booking.confirmed", { code: booking.code, date: booking.date, start_min: booking.start_min, paid_cents: 0 });
       await audit(ctx, "booking.created", `${booking.code} at the counter`);
       revalidatePath("/portal");
-      back(`/portal/bookings?date=${date}`, { ok: `Booking ${booking.code} is confirmed.` });
+      if (receipt) back(`/portal/pos?receipt=${receipt}`, { ok: `Booking ${booking.code} is paid and the slot is off the calendar.` });
+      back(`/portal/bookings?date=${date}`, { ok: `Booking ${booking.code} is confirmed. It is not paid yet.` });
     }
     const res = await createSeries({ ...input, weeks });
     const first = res.created[0];

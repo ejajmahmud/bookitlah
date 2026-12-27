@@ -134,7 +134,7 @@ test("period comparison: totals for the range and the range before it, with the 
   const methods = await revenueByMethod(ids, FROM, TO);
   assert.deepEqual(methods.map((m) => [m.method, m.cents]), [["fpx", 6000], ["cash", 4000], ["duitnow_qr", 1500]]);
   const sources = await bookingsBySource(ids, FROM, TO);
-  assert.deepEqual(sources.map((s) => [s.source, s.bookings]), [["online", 1], ["counter", 1], ["whatsapp", 0], ["api", 0]]);
+  assert.deepEqual(sources.map((s) => [s.source, s.bookings]), [["online", 1], ["counter", 1], ["counter_qr", 0], ["whatsapp", 0], ["api", 0]]);
   const statuses = Object.fromEntries((await bookingsByStatus(ids, FROM, TO)).map((s) => [s.status, s.bookings]));
   assert.deepEqual(statuses, { confirmed: 2, cancelled: 1, no_show: 1 });
 });
@@ -305,7 +305,7 @@ test("empty ranges and empty outlet lists return zeros instead of throwing", asy
     assert.equal(series.length, 7);
     assert.ok(series.every((d) => d.revenue === 0 && d.online === 0 && d.counter === 0 && d.bookings === 0));
     assert.deepEqual(await revenueByMethod(ids, from, to), []);
-    assert.deepEqual((await bookingsBySource(ids, from, to)).map((s) => s.bookings), [0, 0, 0, 0]);
+    assert.deepEqual((await bookingsBySource(ids, from, to)).map((s) => s.bookings), [0, 0, 0, 0, 0]);
     assert.deepEqual(await bookingsByStatus(ids, from, to), []);
     assert.deepEqual(await bookingHeatmap(ids, from, to), []);
     const occ = await occupancyByDay(outlets, from, to);

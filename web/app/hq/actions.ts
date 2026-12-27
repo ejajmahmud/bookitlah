@@ -97,6 +97,17 @@ export async function setPublishedAction(fd: FormData) {
   back(`/hq?b=${o?.business_id ?? ""}`, { ok: "Outlet updated." });
 }
 
+/** Commission on bookings a walk-in pays through the counter QR. Empty means the venue's standard terms. */
+export async function counterQrSettingAction(fd: FormData) {
+  const user = await requireHq();
+  const raw = str(fd, "pct", 6).trim();
+  const pct = Number(raw);
+  if (raw !== "" && (!Number.isFinite(pct) || pct < 0 || pct > 20)) back("/hq", { err: "Enter a rate from 0 to 20, or leave it empty for standard terms." });
+  await setSetting("counter_qr_commission_pct", raw === "" ? "" : String(pct));
+  await audit({ user }, "hq.counter_qr_commission", raw === "" ? "standard terms" : `${pct}%`);
+  back("/hq", { ok: "Counter QR commission updated. It applies to payments from now on." });
+}
+
 export async function launchSettingAction(fd: FormData) {
   const user = await requireHq();
   const op = str(fd, "op");

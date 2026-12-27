@@ -46,7 +46,8 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
         <Link className="bk-btn-ghost" href="/portal/calendar">Today</Link>
         <Link className="bk-btn-ghost" href={`/portal/calendar?date=${addDays(date, 1)}`}>Next</Link>
         <form className="flex gap-2"><input type="date" name="date" defaultValue={date} aria-label="Go to date" className="bk-input !w-auto" /><button className="bk-btn-ghost">Go</button></form>
-        <Link className="bk-btn" href={`/portal/bookings/new?date=${date}`}>New booking</Link>
+        <Link className="bk-btn-ghost" href={`/portal/bookings/new?date=${date}`}>New booking</Link>
+        <Link className="bk-btn" href={`/portal/bookings/new?date=${myNow().date}&time=${hhmm(Math.floor(myNow().minutes / 15) * 15)}`}>Walk-in now</Link>
       </PageHeader>
       <Notice ok={p.ok} err={p.err} />
       <Card>
@@ -57,7 +58,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] border-separate border-spacing-1 text-xs">
-              <thead><tr><th className="w-16 text-left font-semibold text-zinc-500">Time</th>{resources.map((r) => <th key={r.id} className="px-2 py-1 text-left font-bold text-zinc-900 dark:text-white">{r.name}</th>)}</tr></thead>
+              <thead><tr><th className="w-16 text-left font-semibold text-zinc-500">Time</th>{resources.map((r) => <th key={r.id} className="px-2 py-1 text-left font-bold text-zinc-900 dark:text-white">{r.name}{r.online === false ? <span className="bk-muted block text-[11px] font-semibold">Walk-in only</span> : null}</th>)}</tr></thead>
               <tbody>
                 {rows.map((m) => (
                   <tr key={m}>
