@@ -63,6 +63,8 @@ async function saveCounterBooking(fd: FormData, weeks: number) {
     memberId: (member as any)?.id ?? null,
     customer: { name, phone: str(fd, "phone", 30), email: str(fd, "email", 160) },
     notes: str(fd, "notes", 300),
+    // Number of people, for a service priced per person. Left empty, the service minimum applies.
+    pax: Number.parseInt(str(fd, "pax", 4), 10) || undefined,
     priceCentsOverride: priceRaw && atLeast(ctx, "manager") ? toCents(priceRaw) : null,
   };
   try {
