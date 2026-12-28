@@ -5,9 +5,10 @@ import { canCustomerCancel, createBooking } from "../lib/booking";
 import { counterTakings } from "../lib/closing";
 import { q, q1 } from "../lib/db";
 import { cancelGroupEvent, createGroupEvent, depositOf, GroupEventError, issueEventInvoice, loadEvent, payGroupEvent } from "../lib/groupevents";
+import { recordInvoicePayment } from "../lib/invoicing";
 import { createBusiness } from "../lib/onboarding";
 import { createOrder, PosError } from "../lib/pos";
-import { posDay, PosSyncError, posTakePayment, syncPos } from "../lib/possync";
+import { EVENT_TENDER, posDay, syncPos } from "../lib/possync";
 import { addDays, myNow } from "../lib/util";
 
 const today = myNow().date;
@@ -53,42 +54,74 @@ test("deposit is a share of the total, a fixed sum, or nothing, and never more t
   assert.equal(depositOf(50000, "none", 50), 0);
 });
 
-test("an event books every session far ahead, holds the slots, and totals sessions plus extras", async () => {
+test("an event is quoted first: nothing is held until the deposit is paid", async () => {
   const v = await venue();
   const { event, sessions, money } = await v.make();
-  assert.equal(sessions.length, 3, "two courts at 10am and one at 12pm");
-  assert.ok(sessions.every((s) => s.event_id === event.id && s.status === "confirmed" && s.source === "counter"));
-  assert.equal(money.totalCents, 30000 + 20000);
+  assert.equal(event.status, "pending");
+  assert.equal(sessions.length, 0);
+  assert.equal(money.held, false);
+  assert.equal(money.totalCents, 30000 + 20000, "two courts at 10am, one at 12pm, plus catering");
   assert.equal(money.depositCents, 25000);
   assert.equal(money.dueNowCents, 25000);
   assert.equal(money.state, "deposit_due");
-  assert.equal(await held(v.outlet.id, 600), 2, "both courts are held at 10am");
-  assert.equal(await held(v.outlet.id, 720), 1);
-  assert.ok(!canCustomerCancel({ ...sessions[0], cancel_hours: 12 }), "a customer cannot cancel one session of an event");
+  assert.equal(await held(v.outlet.id, 600), 0, "the slots are still open to others");
 });
 
-test("if one session cannot be booked, nothing is booked", async () => {
+test("a typed price is per person on a per-person service, so the deposit follows the real total", async () => {
   const v = await venue();
-  await createBooking({ outlet: v.outlet, business: v.business, serviceId: v.service.id, date: far, startMin: 720, customer: { name: "Other" }, source: "counter", maxAdvanceDays: 365 });
-  await createBooking({ outlet: v.outlet, business: v.business, serviceId: v.service.id, date: far, startMin: 720, customer: { name: "Other" }, source: "counter", maxAdvanceDays: 365 });
+  await q("UPDATE services SET per_person = true, min_pax = 2, max_pax = 16, price_cents = 3000 WHERE id = $1", [v.service.id]);
+  const list = await v.make({ sessions: [{ serviceId: v.service.id, date: far, startMin: 600, pax: 10 }], extras: [] });
+  assert.equal(list.money.totalCents, 30000, "10 people at the list price of RM30");
+  assert.equal(list.money.depositCents, 15000);
+  const special = await v.make({ sessions: [{ serviceId: v.service.id, date: far, startMin: 600, pax: 10, priceCents: 2500 }], extras: [], depositType: "percent", depositValue: 30 });
+  assert.equal(special.money.totalCents, 25000, "10 people at a special RM25 each");
+  assert.equal(special.money.depositCents, 7500);
+  await assert.rejects(() => v.make({ sessions: [{ serviceId: v.service.id, date: far, startMin: 600, pax: 30 }] }), GroupEventError, "more people than one session takes is refused, not cut down");
+});
+
+test("a session that is not free is refused when the event is saved; a deposit above the total too", async () => {
+  const v = await venue();
+  const other = () => createBooking({ outlet: v.outlet, business: v.business, serviceId: v.service.id, date: far, startMin: 720, customer: { name: "Other" }, source: "counter", maxAdvanceDays: 365 });
+  await other();
+  await other();
   await assert.rejects(() => v.make(), GroupEventError);
   assert.equal((await q1<any>("SELECT COUNT(*)::int AS c FROM group_events WHERE business_id = $1", [v.business.id]))!.c, 0);
-  assert.equal((await q1<any>("SELECT COUNT(*)::int AS c FROM bookings WHERE business_id = $1 AND date = $2 AND start_min = 600", [v.business.id, far]))!.c, 0, "the 10am sessions were removed again");
-  await assert.rejects(() => v.make({ depositType: "fixed", depositValue: 9_000_000 }), GroupEventError, "a deposit above the total is refused");
-  assert.equal((await q1<any>("SELECT COUNT(*)::int AS c FROM bookings WHERE business_id = $1 AND event_id IS NOT NULL", [v.business.id]))!.c, 0);
+  assert.equal(await held(v.outlet.id, 600), 0, "the check left nothing behind");
+  await assert.rejects(() => v.make({ sessions: [{ serviceId: v.service.id, date: far, startMin: 600, priceCents: 10000 }], depositType: "fixed", depositValue: 9_000_000 }), GroupEventError);
 });
 
-test("one invoice, deposit then balance, spread over the sessions; closing counts it once", async () => {
+test("with no deposit asked, the slots are reserved straight away", async () => {
+  const v = await venue();
+  const e = await v.make({ depositType: "none", depositValue: 0 });
+  assert.equal(e.event.status, "confirmed");
+  assert.equal(e.sessions.length, 3);
+  assert.equal(await held(v.outlet.id, 600), 2);
+  assert.equal(e.money.dueNowCents, 50000);
+});
+
+test("the payment that covers the deposit reserves the slots; then the balance; closing counts each once", async () => {
   const v = await venue();
   const { event } = await v.make();
   const inv = await issueEventInvoice(event.id, v.business.id);
   assert.equal(inv.total_cents, 50000);
   assert.equal((await issueEventInvoice(event.id, v.business.id)).id, inv.id, "issuing twice gives the same invoice");
-  let e = await payGroupEvent(event.id, v.business.id, { method: "bank_transfer" });
-  assert.equal(e.paidNowCents, 25000, "with no amount given, the deposit is taken");
+  // Less than the deposit: recorded, but nothing is reserved yet.
+  let e = await payGroupEvent(event.id, v.business.id, { method: "bank_transfer", amountCents: 10000 });
+  assert.equal(e.heldNow, false);
+  assert.equal(e.money.held, false);
+  assert.equal(e.money.depositDueCents, 15000);
+  assert.equal(await held(v.outlet.id, 600), 0);
+  // The rest of the deposit: now the slots are taken.
+  e = await payGroupEvent(event.id, v.business.id, { method: "bank_transfer" });
+  assert.equal(e.paidNowCents, 15000, "with no amount given, what is left of the deposit is taken");
+  assert.equal(e.heldNow, true);
+  assert.equal(e.event.status, "confirmed");
   assert.equal(e.money.state, "deposit_paid");
-  assert.equal(e.money.balanceCents, 25000);
-  assert.deepEqual(e.sessions.map((s) => s.paid_cents), [10000, 10000, 5000], "the deposit fills the sessions in date order");
+  assert.equal(await held(v.outlet.id, 600), 2);
+  assert.equal(await held(v.outlet.id, 720), 1);
+  assert.ok(e.sessions.every((s) => s.event_id === event.id && s.source === "counter"));
+  assert.ok(!canCustomerCancel({ ...e.sessions[0], cancel_hours: 12 }), "a customer cannot cancel one session of an event");
+  assert.deepEqual(e.sessions.map((s) => s.paid_cents), [10000, 10000, 5000], "what was paid fills the sessions in date order");
   await assert.rejects(() => payGroupEvent(event.id, v.business.id, { method: "cash", amountCents: 99999 }), GroupEventError, "more than the balance is refused");
   await assert.rejects(() => payGroupEvent(event.id, v.business.id, { method: "cash", expectDueCents: 12345 }), GroupEventError, "a stale amount takes nothing");
   e = await payGroupEvent(event.id, v.business.id, { method: "cash" });
@@ -97,7 +130,7 @@ test("one invoice, deposit then balance, spread over the sessions; closing count
   await assert.rejects(() => payGroupEvent(event.id, v.business.id, { method: "cash" }), GroupEventError);
   const takings = await counterTakings(v.outlet.id, today);
   assert.equal(takings.cashCents, 25000);
-  assert.equal(takings.totalCents, 50000, "deposit and balance, each counted once");
+  assert.equal(takings.totalCents, 50000);
   await assert.rejects(
     () => createOrder({ business: v.business, outlet: v.outlet, lines: [{ kind: "booking", id: e.sessions[0].id, qty: 1 }], method: "cash" }),
     PosError,
@@ -105,55 +138,64 @@ test("one invoice, deposit then balance, spread over the sessions; closing count
   );
 });
 
-test("the POS gets one order for what is due on an event, and payments as paid lines", async () => {
-  const v = await venue(true);
+test("if a slot has gone when the deposit is paid, no money is recorded and nothing is half held", async () => {
+  const v = await venue();
   const { event } = await v.make();
-  await syncPos(v.business.id);
-  await syncPos(v.business.id);
-  const rows = () => q<any>("SELECT * FROM pos_orders WHERE business_id = $1 ORDER BY created_at", [v.business.id]);
-  let all = await rows();
-  assert.equal(all.length, 1, "one order for the event, none per session, and no duplicate on a second sync");
-  assert.equal(all[0].state, "open");
-  assert.equal(all[0].amount_cents, 25000, "the deposit is what is due first");
-  let day = await posDay(v.business.id, today, "BookItLah Online");
-  assert.equal(day.open.length, 1, "a future event shows on today's till while money is due");
-  // Deposit taken on the POS screen.
-  const done = await posTakePayment(v.business.id, all[0].id, "card");
-  assert.equal(done.paidCents, 25000);
-  all = await rows();
-  const order = all.find((r) => r.event_id)!;
-  assert.equal(order.state, "open");
-  assert.equal(order.amount_cents, 25000, "now the balance is due");
-  assert.equal(all.filter((r) => r.payment_id && r.state === "paid" && r.tender === "Card").length, 1);
-  // Balance recorded in BookItLah: it reaches the POS as a paid line and the order closes.
-  await payGroupEvent(event.id, v.business.id, { method: "cash" });
-  await syncPos(v.business.id);
-  all = await rows();
-  assert.equal(all.find((r) => r.event_id)!.state, "settled");
-  day = await posDay(v.business.id, today, "BookItLah Online");
-  assert.equal(day.totalCents, 50000, "the POS total equals what was paid, once");
-  assert.equal(day.drawerCents, 25000);
-  assert.equal(day.open.length, 0);
-  assert.equal((await counterTakings(v.outlet.id, today)).totalCents, 50000, "BookItLah closing agrees with the POS");
-  await assert.rejects(() => posTakePayment(v.business.id, order.id, "cash"), PosSyncError);
+  const other = () => createBooking({ outlet: v.outlet, business: v.business, serviceId: v.service.id, date: far, startMin: 720, customer: { name: "Other" }, source: "counter", maxAdvanceDays: 365 });
+  await other();
+  await other();
+  await assert.rejects(() => payGroupEvent(event.id, v.business.id, { method: "cash" }), GroupEventError);
+  const after = (await loadEvent(event.id, v.business.id))!;
+  assert.equal(after.money.paidCents, 0);
+  assert.equal(after.event.status, "pending");
+  assert.equal(await held(v.outlet.id, 600), 0, "the 10am sessions were given back");
 });
 
-test("cancelling an event frees every slot; an unpaid invoice is voided, a paid one is kept", async () => {
+test("the POS hears about an event only when it is paid in full, as one sale outside the drawer", async () => {
   const v = await venue(true);
+  const { event } = await v.make();
+  const rows = () => q<any>("SELECT * FROM pos_orders WHERE business_id = $1 ORDER BY created_at", [v.business.id]);
+  await syncPos(v.business.id);
+  assert.equal((await rows()).length, 0, "a quoted event is not in the POS");
+  await payGroupEvent(event.id, v.business.id, { method: "card" });
+  await syncPos(v.business.id);
+  assert.equal((await rows()).length, 0, "nor is one with only its deposit paid, and its sessions are not sent one by one");
+  await payGroupEvent(event.id, v.business.id, { method: "cash" });
+  await syncPos(v.business.id);
+  await syncPos(v.business.id);
+  const all = await rows();
+  assert.equal(all.length, 1, "one sale, and a second sync adds nothing");
+  assert.equal(all[0].state, "paid");
+  assert.equal(all[0].amount_cents, 50000);
+  assert.equal(all[0].tender, EVENT_TENDER);
+  const day = await posDay(v.business.id, today, "BookItLah Online");
+  assert.equal(day.totalCents, 50000);
+  assert.equal(day.drawerCents, 0, "the cash was counted in BookItLah's closing, not in the POS drawer");
+  assert.equal(day.open.length, 0);
+  assert.equal((await counterTakings(v.outlet.id, today)).totalCents, 50000);
+  // An ordinary invoice payment still arrives on its own.
+  const { createManualInvoice } = await import("../lib/invoicing");
+  const inv = await createManualInvoice({ businessId: v.business.id, outletId: v.outlet.id, customer: { name: "Plain" }, lines: [{ name: "Hall hire", qty: 1, cents: 7000 }] });
+  await recordInvoicePayment(inv.id, v.business.id, { amountCents: 7000, method: "cash" });
+  await syncPos(v.business.id);
+  assert.equal((await rows()).filter((r) => r.payment_id).length, 1);
+});
+
+test("cancelling: a quoted event has nothing to free, a reserved one frees its slots, paid money is kept on the invoice", async () => {
+  const v = await venue();
   const a = await v.make();
   await issueEventInvoice(a.event.id, v.business.id);
-  await syncPos(v.business.id);
   let done = await cancelGroupEvent(a.event.id, v.business.id);
-  assert.equal(done.freed, 3);
+  assert.equal(done.freed, 0);
   assert.equal(done.invoiceState, "voided");
-  assert.equal(await held(v.outlet.id, 600), 0, "the slots are free again");
-  await syncPos(v.business.id);
-  assert.equal((await q1<any>("SELECT state FROM pos_orders WHERE event_id = $1", [a.event.id]))!.state, "void");
   const b = await v.make();
   await payGroupEvent(b.event.id, v.business.id, { method: "cash" });
+  assert.equal(await held(v.outlet.id, 600), 2);
   done = await cancelGroupEvent(b.event.id, v.business.id);
+  assert.equal(done.freed, 3);
   assert.equal(done.invoiceState, "kept");
   assert.equal(done.paidCents, 25000);
+  assert.equal(await held(v.outlet.id, 600), 0);
   const after = (await loadEvent(b.event.id, v.business.id))!;
   assert.equal(after.money.state, "cancelled");
   assert.equal(after.money.dueNowCents, 0);

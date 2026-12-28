@@ -71,8 +71,10 @@ export async function createEventAction(fd: FormData) {
     throw e;
   }
   const { event, money } = loaded;
-  await audit(ctx, "event.created", `${event.code} ${event.title}, ${loaded.sessions.length} sessions, ${rm(money.totalCents)}`);
-  let msg = `Event ${event.code} is booked: ${loaded.sessions.length} session${loaded.sessions.length === 1 ? "" : "s"} held, total ${rm(money.totalCents)}.`;
+  await audit(ctx, "event.created", `${event.code} ${event.title}, ${rm(money.totalCents)}`);
+  let msg = money.held
+    ? `Event ${event.code} is booked and its slots are reserved. Total ${rm(money.totalCents)}.`
+    : `Event ${event.code} is saved. Total ${rm(money.totalCents)}, deposit ${rm(money.depositCents)}. The slots are reserved when the deposit is paid.`;
   if (str(fd, "go") === "invoice") {
     try {
       const invoice = await issueEventInvoice(event.id, ctx.business.id);
@@ -129,7 +131,7 @@ export async function payEventAction(fd: FormData) {
   await audit(ctx, "event.payment", `${event.code} ${rm(amount)} ${method}`);
   await syncPos(ctx.business.id).catch(() => {});
   const receipt = done.invoice?.email ? await emailInvoiceDocument(done.invoice.id).catch(() => false) : false;
-  back(page(event.id), { ok: `${rm(amount)} recorded. ${done.money.balanceCents > 0 ? `Balance still due: ${rm(done.money.balanceCents)}.` : "The event is paid in full."}${receipt ? " The updated invoice was emailed to the customer." : ""}` });
+  back(page(event.id), { ok: `${rm(amount)} recorded.${done.heldNow ? " The deposit is covered, so the slots are now reserved on the calendar." : ""} ${done.money.balanceCents > 0 ? `Balance still due: ${rm(done.money.balanceCents)}.` : "The event is paid in full and will be sent to your POS if one is connected."}${receipt ? " The updated invoice was emailed to the customer." : ""}` });
 }
 
 export async function cancelEventAction(fd: FormData) {

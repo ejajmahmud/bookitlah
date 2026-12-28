@@ -51,6 +51,7 @@ export default async function Integrations({ searchParams }: { searchParams: Sea
                   <li>A walk-in or online booking goes to the POS as an unpaid order, with the court, time and booking number.</li>
                   <li>Staff take payment in the POS as usual. The booking is then marked paid here.</li>
                   <li>A booking paid online arrives as paid under &ldquo;{conn.online_tender}&rdquo;, outside the cash count.</li>
+                  <li>A group event is sent once, as one paid sale, when it has been paid in full.</li>
                   <li>A cancelled booking is voided in the POS. If the POS is offline, bookings carry on and are sent later, once each.</li>
                 </ul>
                 <div className="mt-4 flex flex-wrap gap-2">

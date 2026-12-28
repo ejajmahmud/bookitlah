@@ -37,7 +37,7 @@ export default async function NewEvent({ searchParams }: { searchParams: Search 
             <Field label="Notes" hint="For your team. Not shown to the customer."><input name="notes" maxLength={1000} className="bk-input" /></Field>
           </div>
         </Card>
-        <Card title="Sessions" sub="One row for each time slot. Leave unused rows empty. Each session holds its slot on the calendar straight away.">
+        <Card title="Sessions" sub="One row for each time slot. Leave unused rows empty. The slots are reserved on the calendar when the deposit is paid.">
           <div className="grid gap-4">
             {ROWS.map((i) => (
               <div key={i} className="grid gap-2 rounded-xl border border-zinc-200 p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,2fr)_repeat(5,minmax(0,1fr))] dark:border-zinc-800">
@@ -46,11 +46,11 @@ export default async function NewEvent({ searchParams }: { searchParams: Search 
                 <Field label="Start time"><input name={`s_time_${i}`} type="time" step={900} required={i === 0} className="bk-input" /></Field>
                 <Field label="People" hint="Per-person services."><input name={`s_pax_${i}`} type="number" min={1} max={999} className="bk-input" /></Field>
                 <Field label="Courts or rooms" hint="At the same time."><input name={`s_units_${i}`} type="number" min={1} max={20} defaultValue={1} className="bk-input" /></Field>
-                <Field label="Price (RM)" hint="Empty uses the list price."><input name={`s_price_${i}`} inputMode="decimal" className="bk-input" placeholder="List price" /></Field>
+                <Field label="Special price (RM)" hint="Per person, or per court. Empty = list price."><input name={`s_price_${i}`} inputMode="decimal" className="bk-input" placeholder="List price" /></Field>
               </div>
             ))}
           </div>
-          <p className="bk-muted mt-3 text-xs">A price you type is for one court or room of that session, whatever the number of people. If any session cannot be booked, nothing is booked and you are told which one.</p>
+          <p className="bk-muted mt-3 text-xs">Leave the special price empty to charge the list price. If you type one, it is the price for each person on a per-person service (so 10 people at RM25 is RM250), and the price of one court or room on any other service. Every session is checked now: if one is not free, nothing is saved and you are told which one.</p>
         </Card>
         <Card title="Extra charges" sub="Food, decorations, a private room or anything else to add to the invoice. Optional.">
           <div className="grid gap-2">
@@ -63,7 +63,7 @@ export default async function NewEvent({ searchParams }: { searchParams: Search 
             ))}
           </div>
         </Card>
-        <Card title="Deposit" sub="What the customer pays now to confirm. The rest is the balance, due by the event date.">
+        <Card title="Deposit" sub="What the customer pays to reserve the slots. The rest is the balance, due by the event date. With no deposit, the slots are reserved straight away.">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Deposit"><select name="deposit_type" defaultValue="percent" className="bk-input"><option value="percent">A percentage of the total</option><option value="fixed">A fixed amount (RM)</option><option value="none">No deposit</option></select></Field>
             <Field label="Percent or amount" hint="For example 50 for 50%, or 300 for RM300."><input name="deposit_value" inputMode="decimal" defaultValue="50" className="bk-input" /></Field>

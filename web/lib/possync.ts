@@ -1,6 +1,6 @@
 import { nextNumber } from "@/lib/booking";
 import { q, q1, tx } from "@/lib/db";
-import { GroupEventError, kindLabel, loadEvent, payGroupEvent } from "@/lib/groupevents";
+import { kindLabel, loadEvent } from "@/lib/groupevents";
 import { fmtDate, fmtTime, myNow, rm } from "@/lib/util";
 
 /**
@@ -12,6 +12,9 @@ export const POS_TENDERS = [
   { key: "card", label: "Card" },
   { key: "duitnow_qr", label: "DuitNow QR" },
 ] as const;
+
+/** Payment type for an event sent to the POS after it was paid in full in BookItLah. Not part of the drawer count. */
+export const EVENT_TENDER = "BookItLah Events";
 
 const TENDER_LABEL: Record<string, string> = { cash: "Cash", card: "Card", duitnow_qr: "DuitNow QR", bank_transfer: "Bank transfer" };
 
@@ -47,29 +50,31 @@ export async function syncPos(businessId: string) {
      ON CONFLICT (booking_id) DO NOTHING`,
     [businessId, since]
   );
-  // A group event is one order for what is due on it, not one order per session.
+  // A group event reaches the POS once, as one paid sale, when it has been paid in full. Deposits and part
+  // payments stay in BookItLah until then.
   await q(
     `INSERT INTO pos_orders (business_id, outlet_id, event_id, ref, title, date)
-     SELECT e.business_id, e.outlet_id, e.id, e.code, e.title, $2 FROM group_events e
-     WHERE e.business_id = $1 AND e.status = 'confirmed' AND EXISTS (SELECT 1 FROM bookings b WHERE b.event_id = e.id AND b.date >= $2)
+     SELECT e.business_id, e.outlet_id, e.id, e.code, e.title, $2 FROM group_events e JOIN invoices i ON i.id = e.invoice_id
+     WHERE e.business_id = $1 AND e.status = 'confirmed' AND i.status = 'paid' AND i.total_cents > 0 AND e.created_at >= $3
      ON CONFLICT (event_id) DO NOTHING`,
-    [businessId, since]
+    [businessId, myNow().date, conn.connected_at]
   );
-  // Money recorded on an invoice in BookItLah, a deposit for an event included, arrives as a paid line.
+  // Money recorded on an ordinary invoice in BookItLah arrives as a paid line. Event invoices are left out:
+  // the event itself is sent above.
   await q(
     `INSERT INTO pos_orders (business_id, outlet_id, payment_id, ref, title, detail, amount_cents, date)
-     SELECT p.business_id, p.outlet_id, p.id, i.number, COALESCE((SELECT 'Event ' || e.code || ': ' || e.title FROM group_events e WHERE e.invoice_id = i.id), 'Invoice payment'), COALESCE(NULLIF(i.bill_to, ''), 'Customer'), p.amount_cents, p.date
+     SELECT p.business_id, p.outlet_id, p.id, i.number, 'Invoice payment', COALESCE(NULLIF(i.bill_to, ''), 'Customer'), p.amount_cents, p.date
      FROM payments p JOIN invoices i ON i.id = p.invoice_id
      WHERE p.business_id = $1 AND p.purpose = 'invoice' AND p.status = 'paid' AND p.created_at >= $2
+       AND NOT EXISTS (SELECT 1 FROM group_events e WHERE e.invoice_id = i.id)
      ON CONFLICT (payment_id) DO NOTHING`,
     [businessId, conn.connected_at]
   );
+  // Orders left from before an event was paid in full, or from an event that is no longer paid, are withdrawn.
   await q(
-    `INSERT INTO pos_orders (business_id, outlet_id, order_id, ref, title, detail, amount_cents, date)
-     SELECT o.business_id, o.outlet_id, o.id, o.code, 'Counter sale', 'Sold in BookItLah', o.total_cents, o.date FROM orders o
-     WHERE o.business_id = $1 AND o.booking_id IS NULL AND o.status = 'paid' AND o.total_cents > 0 AND o.created_at >= $2
-     ON CONFLICT (order_id) DO NOTHING`,
-    [businessId, conn.connected_at]
+    `DELETE FROM pos_orders p WHERE p.business_id = $1 AND p.event_id IS NOT NULL AND p.state IN ('queued','open')
+       AND NOT EXISTS (SELECT 1 FROM group_events e JOIN invoices i ON i.id = e.invoice_id WHERE e.id = p.event_id AND e.status = 'confirmed' AND i.status = 'paid')`,
+    [businessId]
   );
   if (conn.offline) return conn;
 
@@ -109,17 +114,17 @@ export async function syncPos(businessId: string) {
       } else state = "open";
     } else if (p.event_id) {
       const ev = await loadEvent(p.event_id, businessId);
-      if (!ev || ev.money.state === "cancelled") state = "void";
-      else {
-        const m = ev.money;
-        title = `${kindLabel(ev.event.kind)}: ${ev.event.title}`;
-        const first = ev.sessions[0];
-        detail = [`${ev.sessions.length} session${ev.sessions.length === 1 ? "" : "s"}${first ? ` from ${fmtDate(first.date)}` : ""}`, `${ev.event.pax} people`, ev.event.customer_name, `Total ${rm(m.totalCents)}, paid ${rm(m.paidCents)}`].filter(Boolean).join(" · ");
-        amount = m.dueNowCents;
-        code = m.depositDueCents > 0 ? "DEPOSIT" : "BALANCE";
-        // Fully paid: the money is already in the POS as its own paid lines, so the order just closes.
-        state = m.balanceCents <= 0 ? "settled" : "open";
-      }
+      if (!ev || ev.money.balanceCents > 0 || ev.money.state === "cancelled") continue;
+      const pays = await q<any>("SELECT method, amount_cents FROM payments WHERE invoice_id = $1 AND status = 'paid' ORDER BY paid_at", [ev.event.invoice_id]);
+      title = `${kindLabel(ev.event.kind)}: ${ev.event.title}`;
+      const first = ev.sessions[0];
+      detail = [`${ev.sessions.length} session${ev.sessions.length === 1 ? "" : "s"}${first ? ` from ${fmtDate(first.date)}` : ""}`, `${ev.event.pax} people`, ev.event.customer_name, `Paid in BookItLah: ${pays.map((x) => `${TENDER_LABEL[x.method] ?? x.method} ${rm(x.amount_cents)}`).join(", ")}`].filter(Boolean).join(" · ");
+      amount = ev.money.paidCents;
+      code = "EVENT";
+      date = myNow().date;
+      // The money was collected and counted in BookItLah, some of it on earlier days, so it stays out of today's drawer.
+      state = "paid";
+      tender = EVENT_TENDER;
     } else if (p.payment_id) {
       state = "paid";
       tender = TENDER_LABEL[p.pm_method] ?? p.pm_method;
@@ -141,19 +146,6 @@ export async function syncPos(businessId: string) {
 /** Staff take payment on the POS screen. The POS reports it back and the booking is marked paid here. */
 export async function posTakePayment(businessId: string, posOrderId: string, tender: string) {
   if (!POS_TENDERS.some((t) => t.key === tender)) throw new PosSyncError("Choose how the customer paid.");
-  const head = await q1<any>("SELECT * FROM pos_orders WHERE id = $1 AND business_id = $2", [posOrderId, businessId]);
-  if (head?.event_id) {
-    if (head.state !== "open") throw new PosSyncError("That order is not waiting for payment.");
-    try {
-      // The amount on the POS order is what was due when it was shown. If that has changed, nothing is taken.
-      const done = await payGroupEvent(head.event_id, businessId, { method: tender, expectDueCents: head.amount_cents });
-      await syncPos(businessId);
-      return { ref: head.ref as string, paidCents: done.paidNowCents };
-    } catch (e) {
-      if (e instanceof GroupEventError) throw new PosSyncError(e.message);
-      throw e;
-    }
-  }
   return tx(async (db) => {
     const p = (await db.query<any>("SELECT * FROM pos_orders WHERE id = $1 AND business_id = $2 FOR UPDATE", [posOrderId, businessId]))[0];
     if (!p || p.state !== "open") throw new PosSyncError("That order is not waiting for payment.");
@@ -189,10 +181,10 @@ export async function posDay(businessId: string, date: string, onlineTender: str
   const drawer = paid.filter((r) => r.tender === "Cash").reduce((s, r) => s + r.amount_cents, 0);
   return {
     queued: rows.filter((r) => r.state === "queued"),
-    open: rows.filter((r) => r.state === "open" && (r.date === date || r.event_id)),
+    open: rows.filter((r) => r.state === "open" && r.date === date),
     paid,
     voided: rows.filter((r) => r.state === "void" && r.date === date),
-    tenders: [...tenders.entries()].map(([label, v]) => ({ label, ...v, outsideDrawer: label === onlineTender })),
+    tenders: [...tenders.entries()].map(([label, v]) => ({ label, ...v, outsideDrawer: label === onlineTender || label === EVENT_TENDER })),
     totalCents: paid.reduce((s, r) => s + r.amount_cents, 0),
     drawerCents: drawer,
   };

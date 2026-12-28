@@ -1,7 +1,7 @@
 import { PrintButton, Submit } from "@/components/client";
 import { Badge, Card, Field, Notice, PageHeader, Stat, StatusBadge, TableWrap } from "@/components/ui";
 import { type Search, sp } from "@/lib/form";
-import { kindLabel, loadEvent, MONEY_LABEL, MONEY_TONE } from "@/lib/groupevents";
+import { kindLabel, loadEvent, MONEY_LABEL, MONEY_TONE, type PlanSession } from "@/lib/groupevents";
 import { METHOD_LABEL, INVOICE_METHODS } from "@/lib/invoicing";
 import { q } from "@/lib/db";
 import { portalCtx } from "@/lib/session";
@@ -23,24 +23,44 @@ export default async function EventPage({ params, searchParams }: { params: Prom
   const payments = live ? await q<any>("SELECT * FROM payments WHERE invoice_id = $1 AND status = 'paid' ORDER BY paid_at", [live.id]) : [];
   const cancelled = event.status === "cancelled";
   const extras = (event.extras as any[]) ?? [];
+  const plan = (event.plan as PlanSession[]) ?? [];
+  const count = sessions.length || plan.reduce((t, s) => t + s.units, 0);
   const depositText = event.deposit_type === "percent" ? `${event.deposit_value}% of the total` : event.deposit_type === "fixed" ? "fixed amount" : "none asked";
   return (
     <>
       <PageHeader title={event.title} sub={`${kindLabel(event.kind)} ${event.code} · ${event.outlet_name} · ${event.pax} people${event.company ? ` · ${event.company}` : ""}`}>
         <Badge tone={MONEY_TONE[money.state]}>{MONEY_LABEL[money.state]}</Badge>
+        {!cancelled ? <Badge tone={money.held ? "green" : "amber"}>{money.held ? "Slots reserved" : "Slots not held yet"}</Badge> : null}
         <Link href="/portal/events" className="bk-btn-ghost">All events</Link>
         <PrintButton />
       </PageHeader>
       <Notice ok={p.ok} err={p.err} />
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Total" value={rm(money.totalCents)} hint={`${sessions.length} session${sessions.length === 1 ? "" : "s"}${extras.length ? `, ${extras.length} extra charge${extras.length === 1 ? "" : "s"}` : ""}`} />
+        <Stat label="Total" value={rm(money.totalCents)} hint={`${count} session${count === 1 ? "" : "s"}${extras.length ? `, ${extras.length} extra charge${extras.length === 1 ? "" : "s"}` : ""}`} />
         <Stat label="Deposit" value={rm(money.depositCents)} hint={depositText} />
         <Stat label="Paid" value={rm(money.paidCents)} hint={money.creditedCents > 0 ? `${rm(money.creditedCents)} credited` : undefined} />
         <Stat label="Balance due" value={rm(money.balanceCents)} hint={money.depositDueCents > 0 ? `${rm(money.depositDueCents)} of it is the deposit` : undefined} />
       </div>
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_380px]">
         <div className="grid content-start gap-5">
-          <Card title="Sessions" sub="Each one is a booking on the calendar. Payments on the event are spread over them in date order.">
+          {!money.held && !cancelled ? (
+            <Card title="Sessions" sub={`These slots are not taken yet. They are reserved on the calendar when the deposit of ${rm(money.depositCents)} is paid.`}>
+              <TableWrap><table className="bk-table"><thead><tr><th>Date</th><th>Time</th><th>Service</th><th>Courts or rooms</th><th>Price</th><th>Status</th></tr></thead><tbody>
+                {plan.map((s, i) => (
+                  <tr key={i}>
+                    <td className="whitespace-nowrap font-semibold">{fmtDate(s.date)}</td>
+                    <td className="whitespace-nowrap">{fmtTime(s.startMin)} to {fmtTime(s.endMin)}</td>
+                    <td>{s.serviceName}</td>
+                    <td>{s.units}</td>
+                    <td className="whitespace-nowrap">{rm(s.unitCents * s.units)}{s.pax > 1 ? <div className="bk-muted text-xs">{rm(Math.round(s.unitCents / s.pax))} a person</div> : null}</td>
+                    <td><Badge tone="amber">Not held yet</Badge></td>
+                  </tr>
+                ))}
+              </tbody></table></TableWrap>
+              <p className="bk-muted mt-3 text-xs">Until then another customer can still book these times. If one has gone when the deposit is recorded, the payment is refused and you are told which session.</p>
+            </Card>
+          ) : (
+          <Card title="Sessions" sub={cancelled && !sessions.length ? "The slots were never taken." : "Each one is a booking on the calendar. Payments on the event are spread over them in date order."}>
             <TableWrap><table className="bk-table"><thead><tr><th>Date</th><th>Time</th><th>Service</th><th>Court or room</th><th>Price</th><th>Paid</th><th>Status</th></tr></thead><tbody>
               {sessions.map((s) => (
                 <tr key={s.id}>
@@ -55,6 +75,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
               ))}
             </tbody></table></TableWrap>
           </Card>
+          )}
           {extras.length ? (
             <Card title="Extra charges">
               <ul className="divide-y divide-zinc-100 text-sm dark:divide-zinc-800">{extras.map((x, i) => <li key={i} className="flex justify-between gap-3 py-2"><span>{x.name}{x.qty > 1 ? ` x ${x.qty}` : ""}</span><span className="font-semibold">{rm(x.qty * x.cents)}</span></li>)}</ul>
@@ -85,7 +106,7 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             )}
           </Card>
           {!cancelled && money.balanceCents > 0 ? (
-            <Card title="Record a payment" sub={money.depositDueCents > 0 ? `The deposit of ${rm(money.depositDueCents)} is due now.` : `The balance is ${rm(money.balanceCents)}.`}>
+            <Card title="Record a payment" sub={money.depositDueCents > 0 ? `The deposit of ${rm(money.depositDueCents)} is due now.${money.held ? "" : " Paying it reserves the slots."}` : `The balance is ${rm(money.balanceCents)}.`}>
               <form action={payEventAction} className="space-y-3">
                 <input type="hidden" name="id" value={event.id} />
                 <Field label="Amount received (RM)" hint="Any amount up to the balance."><input name="amount" inputMode="decimal" required defaultValue={(money.dueNowCents / 100).toFixed(2)} className="bk-input" /></Field>
@@ -101,8 +122,8 @@ export default async function EventPage({ params, searchParams }: { params: Prom
             </Card>
           ) : null}
           {!cancelled ? (
-            <Card title="Cancel the event" sub="Frees every session. An unpaid invoice is voided. Money already paid is not refunded automatically.">
-              <form action={cancelEventAction}><input type="hidden" name="id" value={event.id} /><Submit className="bk-btn-ghost" confirm={`Cancel ${event.title} and free its ${sessions.length} session${sessions.length === 1 ? "" : "s"}?`}>Cancel event</Submit></form>
+            <Card title="Cancel the event" sub="Frees any reserved slots. An unpaid invoice is voided. Money already paid is not refunded automatically.">
+              <form action={cancelEventAction}><input type="hidden" name="id" value={event.id} /><Submit className="bk-btn-ghost" confirm={`Cancel ${event.title}?`}>Cancel event</Submit></form>
             </Card>
           ) : money.paidCents > 0 && live ? (
             <Card title="Money already paid">

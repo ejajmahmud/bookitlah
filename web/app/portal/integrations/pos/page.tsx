@@ -47,7 +47,7 @@ export default async function PosScreen({ searchParams }: { searchParams: Search
                 <li key={o.id} className="rounded-xl border border-zinc-700 bg-zinc-950 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold text-zinc-400">Order {o.pos_no} · {o.event_id ? (o.item_code === "DEPOSIT" ? "Event deposit" : "Event balance") : `Item ${o.item_code}`} · {o.event_id ? "Event" : "Booking"} {o.ref}</p>
+                      <p className="text-xs font-semibold text-zinc-400">Order {o.pos_no} · Item {o.item_code} · Booking {o.ref}</p>
                       <p className="mt-0.5 text-lg font-bold text-white">{o.title}</p>
                       <p className="text-sm text-zinc-300">{o.detail}</p>
                     </div>

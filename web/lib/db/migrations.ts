@@ -695,4 +695,10 @@ ALTER TABLE pos_orders ADD COLUMN event_id TEXT UNIQUE REFERENCES group_events(i
 ALTER TABLE pos_orders ADD COLUMN payment_id TEXT UNIQUE REFERENCES payments(id) ON DELETE CASCADE
 `,
   },
+  {
+    id: "015_event_plan",
+    sql: `
+ALTER TABLE group_events ADD COLUMN plan JSONB NOT NULL DEFAULT '[]'
+`,
+  },
 ];

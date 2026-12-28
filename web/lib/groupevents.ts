@@ -1,13 +1,28 @@
-import { BookingError, cancelBooking, createBooking } from "@/lib/booking";
-import { q, q1 } from "@/lib/db";
+import { BookingError, cancelBooking, createBooking, priceAt, upsertCustomer } from "@/lib/booking";
+import { q, q1, tx } from "@/lib/db";
+import { hasFeature } from "@/lib/plans";
 import { balanceOf, createManualInvoice, INVOICE_COLS, InvoiceError, MAX_LINES, recordInvoicePayment, voidInvoice } from "@/lib/invoicing";
 import { fmtDate, fmtTime, isDate, myNow, randomCode, rm } from "@/lib/util";
 
 /**
  * Group events: a corporate outing, a birthday party or any booking of several sessions for one group.
- * An event holds its sessions as ordinary bookings (so the calendar and the slot lock work as usual), plus
- * extra charges, a deposit rule and one invoice. All money for an event goes through that invoice.
+ * An event starts as a plan with a quoted price. Its slots are taken, as ordinary bookings on the calendar, at the
+ * moment the deposit is paid (or straight away when no deposit is asked). It has extra charges, a deposit rule and
+ * one invoice, and all money for it goes through that invoice.
  */
+export interface PlanSession {
+  serviceId: string;
+  serviceName: string;
+  date: string;
+  startMin: number;
+  endMin: number;
+  pax: number;
+  units: number;
+  /** Price of one court or room for this session, for everyone in it. */
+  unitCents: number;
+}
+
+const planOf = (event: any) => ((event.plan as PlanSession[]) ?? []);
 export const EVENT_KINDS = [
   { key: "corporate", label: "Corporate event" },
   { key: "team", label: "Team building" },
@@ -54,13 +69,16 @@ export interface EventMoney {
   /** What to ask for next: the rest of the deposit, then the balance. */
   dueNowCents: number;
   state: "cancelled" | "unpaid" | "deposit_due" | "deposit_paid" | "part_paid" | "paid";
+  /** True once the sessions are bookings on the calendar. */
+  held: boolean;
 }
 
 const OWED = ["confirmed", "checked_in", "completed", "no_show"];
 
 /** Every figure shown for an event. Once an invoice exists its total is the one that counts. */
 export function eventMoney(event: any, sessions: any[], invoice: any | null): EventMoney {
-  const sessionsCents = sessions.filter((s) => OWED.includes(s.status)).reduce((t, s) => t + s.price_cents, 0);
+  const held = sessions.length > 0;
+  const sessionsCents = held ? sessions.filter((s) => OWED.includes(s.status)).reduce((t, s) => t + s.price_cents, 0) : planOf(event).reduce((t, s) => t + s.unitCents * s.units, 0);
   const extrasCents = ((event.extras as any[]) ?? []).reduce((t, x) => t + x.qty * x.cents, 0);
   const live = invoice && invoice.status !== "void" ? invoice : null;
   const totalCents = live ? live.total_cents : event.status === "cancelled" ? 0 : sessionsCents + extrasCents;
@@ -72,7 +90,7 @@ export function eventMoney(event: any, sessions: any[], invoice: any | null): Ev
   const dueNowCents = event.status === "cancelled" ? 0 : depositDueCents > 0 ? depositDueCents : balanceCents;
   const state: EventMoney["state"] =
     event.status === "cancelled" ? "cancelled" : balanceCents <= 0 && totalCents > 0 ? "paid" : depositDueCents > 0 ? "deposit_due" : paidCents > 0 ? (depositCents > 0 ? "deposit_paid" : "part_paid") : "unpaid";
-  return { sessionsCents, extrasCents, totalCents, depositCents, paidCents, creditedCents, balanceCents, depositDueCents, dueNowCents, state };
+  return { sessionsCents, extrasCents, totalCents, depositCents, paidCents, creditedCents, balanceCents, depositDueCents, dueNowCents, state, held };
 }
 
 export const MONEY_LABEL: Record<string, string> = { cancelled: "Cancelled", unpaid: "Unpaid", deposit_due: "Deposit due", deposit_paid: "Deposit paid", part_paid: "Part paid", paid: "Paid in full" };
@@ -94,8 +112,8 @@ export async function loadEvent(eventId: string, businessId: string, outletIds?:
 export async function listEvents(businessId: string, outletIds: string[], limit = 100) {
   const events = await q<any>(
     `SELECT e.*, c.name AS customer_name,
-            (SELECT MIN(b.date) FROM bookings b WHERE b.event_id = e.id) AS first_date,
-            (SELECT COUNT(*)::int FROM bookings b WHERE b.event_id = e.id) AS session_count
+            (SELECT MIN(b.date) FROM bookings b WHERE b.event_id = e.id) AS booked_first,
+            (SELECT COUNT(*)::int FROM bookings b WHERE b.event_id = e.id) AS booked_count
      FROM group_events e LEFT JOIN customers c ON c.id = e.customer_id
      WHERE e.business_id = $1 AND e.outlet_id = ANY($2) ORDER BY e.created_at DESC LIMIT $3`,
     [businessId, outletIds, limit]
@@ -104,7 +122,15 @@ export async function listEvents(businessId: string, outletIds: string[], limit 
   const ids = events.map((e) => e.id);
   const sessions = await q<any>("SELECT event_id, status, price_cents FROM bookings WHERE event_id = ANY($1)", [ids]);
   const invoices = await q<any>(`SELECT ${INVOICE_COLS} FROM invoices i WHERE i.id = ANY($1)`, [events.map((e) => e.invoice_id).filter(Boolean)]);
-  return events.map((e) => ({ ...e, money: eventMoney(e, sessions.filter((s) => s.event_id === e.id), invoices.find((i) => i.id === e.invoice_id) ?? null) }));
+  return events.map((e) => {
+    const plan = planOf(e);
+    return {
+      ...e,
+      first_date: e.booked_first ?? plan.map((s) => s.date).sort()[0] ?? null,
+      session_count: e.booked_count || plan.reduce((t, s) => t + s.units, 0),
+      money: eventMoney(e, sessions.filter((s) => s.event_id === e.id), invoices.find((i) => i.id === e.invoice_id) ?? null),
+    };
+  });
 }
 
 export interface NewGroupEvent {
@@ -116,6 +142,7 @@ export interface NewGroupEvent {
   contact: { name: string; phone?: string; email?: string };
   pax: number;
   notes?: string;
+  /** `priceCents` is per person for a per-person service, otherwise for one court or room. */
   sessions: { serviceId: string; date: string; startMin: number; pax?: number; units?: number; priceCents?: number | null }[];
   extras?: { name: string; qty: number; cents: number }[];
   depositType: string;
@@ -165,64 +192,88 @@ export async function createGroupEvent(input: NewGroupEvent) {
   if (depositType === "percent" && (depositValue < 1 || depositValue > 100)) throw new GroupEventError("The deposit must be between 1% and 100%.");
   if (depositType === "fixed" && depositValue <= 0) throw new GroupEventError("Enter the deposit amount.");
 
+  // Quote every session now, so the total and the deposit are known before any slot is taken.
+  const rules = hasFeature(business, "peak_pricing") ? await q<any>("SELECT * FROM price_rules WHERE outlet_id = $1 AND active ORDER BY start_min", [outlet.id]) : [];
+  const plan: PlanSession[] = sessions.map((s) => {
+    const svc = services.find((x) => x.id === s.serviceId);
+    const pax = svc.per_person ? (s.pax ?? svc.min_pax) : 1;
+    const each = s.priceCents != null ? s.priceCents : priceAt(svc, rules, s.date, s.startMin).cents;
+    return { serviceId: svc.id, serviceName: svc.per_person ? `${svc.name}, ${pax} pax` : svc.name, date: s.date, startMin: s.startMin, endMin: s.startMin + svc.duration_min, pax, units: s.units ?? 1, unitCents: each * pax };
+  });
+  const total = plan.reduce((t, s) => t + s.unitCents * s.units, 0) + extras.reduce((t, x) => t + x.qty * x.cents, 0);
+  if (total <= 0) throw new GroupEventError("The event total is RM0. Add a price to at least one session or extra charge.");
+  if (depositType === "fixed" && depositValue > total) throw new GroupEventError(`The deposit is more than the event total of ${rm(total)}. Nothing was saved.`);
+
+  const customer = await tx((db) => upsertCustomer(db, business.id, { name, phone: input.contact.phone, email: input.contact.email }, true));
   let event: any = null;
   for (let i = 0; i < 5 && !event; i++) {
     event = await q1<any>(
-      `INSERT INTO group_events (code, business_id, outlet_id, kind, title, company, pax, notes, extras, deposit_type, deposit_value, by_name)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (code) DO NOTHING RETURNING *`,
-      [randomCode("EV", 6), business.id, outlet.id, kind, title, (input.company ?? "").trim().slice(0, 120), Math.min(100000, Math.max(1, Math.round(input.pax) || 1)), (input.notes ?? "").trim().slice(0, 1000), JSON.stringify(extras), depositType, depositType === "none" ? 0 : depositValue, input.byName ?? ""]
+      `INSERT INTO group_events (code, business_id, outlet_id, customer_id, kind, title, company, pax, notes, extras, deposit_type, deposit_value, by_name, plan, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'pending') ON CONFLICT (code) DO NOTHING RETURNING *`,
+      [randomCode("EV", 6), business.id, outlet.id, customer.id, kind, title, (input.company ?? "").trim().slice(0, 120), Math.min(100000, Math.max(1, Math.round(input.pax) || 1)), (input.notes ?? "").trim().slice(0, 1000), JSON.stringify(extras), depositType, depositType === "none" ? 0 : depositValue, input.byName ?? "", JSON.stringify(plan)]
     );
   }
   if (!event) throw new GroupEventError("The event could not be saved. Try again.");
-
-  const made: string[] = [];
-  const undo = async () => {
-    if (made.length) {
-      await q("DELETE FROM booking_slots WHERE booking_id = ANY($1)", [made]);
-      await q("DELETE FROM bookings WHERE id = ANY($1)", [made]);
-    }
-    await q("DELETE FROM group_events WHERE id = $1", [event.id]);
-  };
-  let customerId: string | null = null;
   try {
-    for (let i = 0; i < sessions.length; i++) {
-      const s = sessions[i];
-      for (let u = 0; u < (s.units ?? 1); u++) {
+    // Take the slots to prove every session fits. They stay taken only when no deposit is asked.
+    await holdSessions(event, business, outlet);
+    if (depositType !== "none") await releaseSessions(event.id);
+  } catch (e) {
+    await q("DELETE FROM group_events WHERE id = $1", [event.id]);
+    throw e;
+  }
+  return (await loadEvent(event.id, business.id))!;
+}
+
+/** Turn the plan into bookings on the calendar: every session, or none of them. */
+async function holdSessions(event: any, business: any, outlet: any) {
+  const contact = (await q1<any>("SELECT name, phone, email FROM customers WHERE id = $1", [event.customer_id])) ?? { name: event.title };
+  const plan = planOf(event);
+  const made: string[] = [];
+  try {
+    for (let i = 0; i < plan.length; i++) {
+      const s = plan[i];
+      for (let u = 0; u < s.units; u++) {
         try {
-          const { booking, customer } = await createBooking({
+          const { booking } = await createBooking({
             outlet,
             business,
             serviceId: s.serviceId,
             date: s.date,
             startMin: s.startMin,
-            customer: { name, phone: input.contact.phone, email: input.contact.email },
+            customer: { name: contact.name, phone: contact.phone ?? undefined, email: contact.email ?? undefined },
             source: "counter",
             pax: s.pax,
-            priceCentsOverride: s.priceCents ?? null,
-            notes: `${kindLabel(kind)} ${event.code}: ${title}`,
+            priceCentsOverride: s.unitCents,
+            notes: `${kindLabel(event.kind)} ${event.code}: ${event.title}`,
             maxAdvanceDays: EVENT_ADVANCE_DAYS,
           });
           made.push(booking.id);
-          customerId = customer.id;
         } catch (e) {
           if (e instanceof BookingError) {
-            const free = (s.units ?? 1) > 1 && e.code === "SLOT_TAKEN" ? ` Only ${u} of the ${s.units} courts or rooms are free then.` : "";
-            throw new GroupEventError(`Session ${i + 1} on ${fmtDate(s.date)} at ${fmtTime(s.startMin)} ${SESSION_ERRORS[e.code] ?? "could not be booked"}.${free} Nothing was booked.`);
+            const free = s.units > 1 && e.code === "SLOT_TAKEN" ? ` Only ${u} of the ${s.units} courts or rooms are free then.` : "";
+            throw new GroupEventError(`Session ${i + 1} on ${fmtDate(s.date)} at ${fmtTime(s.startMin)} ${SESSION_ERRORS[e.code] ?? "could not be booked"}.${free} No slot was taken.`);
           }
           throw e;
         }
       }
     }
     await q("UPDATE bookings SET event_id = $2 WHERE id = ANY($1)", [made, event.id]);
-    event = await q1<any>("UPDATE group_events SET customer_id = $2 WHERE id = $1 RETURNING *", [event.id, customerId]);
-    const loaded = (await loadEvent(event.id, business.id))!;
-    if (loaded.money.totalCents <= 0) throw new GroupEventError("The event total is RM0. Add a price to at least one session or extra charge.");
-    if (depositType === "fixed" && depositValue > loaded.money.totalCents) throw new GroupEventError(`The deposit is more than the event total of ${rm(loaded.money.totalCents)}. Nothing was booked.`);
-    return loaded;
+    await q("UPDATE group_events SET status = 'confirmed' WHERE id = $1", [event.id]);
   } catch (e) {
-    await undo();
+    if (made.length) {
+      await q("DELETE FROM booking_slots WHERE booking_id = ANY($1)", [made]);
+      await q("DELETE FROM bookings WHERE id = ANY($1)", [made]);
+    }
     throw e;
   }
+}
+
+/** Give the slots back and return the event to a plan. Only used before any money is recorded against the hold. */
+async function releaseSessions(eventId: string) {
+  await q("DELETE FROM booking_slots WHERE booking_id IN (SELECT id FROM bookings WHERE event_id = $1)", [eventId]);
+  await q("DELETE FROM bookings WHERE event_id = $1", [eventId]);
+  await q("UPDATE group_events SET status = 'pending' WHERE id = $1", [eventId]);
 }
 
 /** Raise the one invoice for an event. Calling it again returns the invoice that already exists. */
@@ -233,16 +284,20 @@ export async function issueEventInvoice(eventId: string, businessId: string) {
   if (event.status === "cancelled") throw new GroupEventError("This event is cancelled.");
   if (loaded.invoice && loaded.invoice.status !== "void") return loaded.invoice;
   const live = sessions.filter((s) => OWED.includes(s.status));
-  if (!live.length) throw new GroupEventError("This event has no sessions to invoice.");
+  const plan = planOf(event);
+  if (!live.length && !plan.length) throw new GroupEventError("This event has no sessions to invoice.");
+  const firstDate = live.length ? live[0].date : plan.map((s) => s.date).sort()[0];
   const lines = [
-    ...live.map((s) => ({ name: `${s.service_name}, ${fmtDate(s.date)} ${fmtTime(s.start_min)}, ${s.resource_name}`.slice(0, 200), qty: 1, cents: s.price_cents })),
+    ...(live.length
+      ? live.map((s) => ({ name: `${s.service_name}, ${fmtDate(s.date)} ${fmtTime(s.start_min)}, ${s.resource_name}`.slice(0, 200), qty: 1, cents: s.price_cents }))
+      : plan.map((s) => ({ name: `${s.serviceName}, ${fmtDate(s.date)} ${fmtTime(s.startMin)}`.slice(0, 200), qty: s.units, cents: s.unitCents }))),
     ...((event.extras as any[]) ?? []).map((x) => ({ name: x.name, qty: x.qty, cents: x.cents })),
   ];
   const today = myNow().date;
-  const first = live[0].date > today ? live[0].date : today;
+  const first = firstDate > today ? firstDate : today;
   const terms =
     money.depositCents > 0 && money.depositCents < money.totalCents
-      ? `A deposit of ${rm(money.depositCents)} is due now to confirm the booking. The balance of ${rm(money.totalCents - money.depositCents)} is due by ${fmtDate(first)}.`
+      ? `A deposit of ${rm(money.depositCents)} is due now. Your slots are reserved when the deposit is paid. The balance of ${rm(money.totalCents - money.depositCents)} is due by ${fmtDate(first)}.`
       : `Payment in full is due by ${fmtDate(first)}.`;
   let invoice: any;
   try {
@@ -270,7 +325,7 @@ export async function issueEventInvoice(eventId: string, businessId: string) {
 
 /**
  * Take money for an event: the deposit first, then the balance, or any amount in between. It is recorded on the
- * event's invoice, which is raised first if it does not exist yet.
+ * event's invoice, which is raised first if it does not exist yet. The slots are taken when the deposit is covered.
  */
 export async function payGroupEvent(eventId: string, businessId: string, pay: { amountCents?: number; method: string; expectDueCents?: number }) {
   const before = await loadEvent(eventId, businessId);
@@ -280,14 +335,24 @@ export async function payGroupEvent(eventId: string, businessId: string, pay: { 
   // A second press of the same button must not go on to take the next amount.
   if (pay.expectDueCents != null && pay.expectDueCents !== before.money.dueNowCents) throw new GroupEventError("The amount due has changed. Check the figures and try again.");
   const amount = pay.amountCents ?? before.money.dueNowCents;
+  if (!Number.isInteger(amount) || amount <= 0) throw new GroupEventError("Enter an amount more than zero.");
+  if (amount > before.money.balanceCents) throw new GroupEventError(`The balance due is ${rm(before.money.balanceCents)}. Enter that amount or less.`);
   const invoice = await issueEventInvoice(eventId, businessId);
+  // The payment that completes the deposit takes the slots. If a slot has gone meanwhile, no money is recorded.
+  const holdNow = before.event.status === "pending" && before.money.paidCents + amount >= before.money.depositCents;
+  if (holdNow) {
+    const business = await q1<any>("SELECT * FROM businesses WHERE id = $1", [businessId]);
+    const outlet = await q1<any>("SELECT * FROM outlets WHERE id = $1", [before.event.outlet_id]);
+    await holdSessions(before.event, business, outlet);
+  }
   try {
     await recordInvoicePayment(invoice.id, businessId, { amountCents: amount, method: pay.method });
   } catch (e) {
+    if (holdNow) await releaseSessions(eventId);
     if (e instanceof InvoiceError) throw new GroupEventError(e.message);
     throw e;
   }
-  return { ...(await loadEvent(eventId, businessId))!, paidNowCents: amount };
+  return { ...(await loadEvent(eventId, businessId))!, paidNowCents: amount, heldNow: holdNow };
 }
 
 /**
