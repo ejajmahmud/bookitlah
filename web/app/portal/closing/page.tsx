@@ -3,8 +3,10 @@ import { Badge, Card, Field, Notice, PageHeader, TableWrap } from "@/components/
 import { closingDifference, counterTakings, recentClosings } from "@/lib/closing";
 import { q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
+import { posDay, syncPos } from "@/lib/possync";
 import { portalCtx } from "@/lib/session";
 import { fmtDate, isDate, myNow, rm } from "@/lib/util";
+import Link from "next/link";
 import { saveClosingAction } from "../closing-actions";
 
 export const metadata = { title: "Cash closing" };
@@ -28,6 +30,8 @@ export default async function Closing({ searchParams }: { searchParams: Search }
     q1<any>("SELECT * FROM cash_closings WHERE outlet_id = $1 AND date = $2", [ctx.outlet.id, date]),
     recentClosings(ctx.outlet.id, 30),
   ]);
+  const conn = await syncPos(ctx.business.id);
+  const pos = conn?.status === "connected" ? await posDay(ctx.business.id, date, conn.online_tender) : null;
   const stale = saved && saved.expected_cents !== takings.cashCents;
   return (
     <>
@@ -71,7 +75,13 @@ export default async function Closing({ searchParams }: { searchParams: Search }
               <dd className="font-bold text-zinc-950 dark:text-white">{rm(takings.dayCents)}</dd>
             </div>
           </dl>
-          <p className="bk-muted mt-3 text-xs">Using another POS for food, drinks or retail? Add the total for the day to that POS tally as one line. Only the cash figure belongs in the drawer count.</p>
+          {pos ? (
+            <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm dark:border-emerald-900 dark:bg-emerald-950">
+              <p className="font-bold text-zinc-950 dark:text-white">Already in your POS <Badge tone="amber">Demo</Badge></p>
+              <p className="mt-1 text-zinc-800 dark:text-zinc-200">{pos.paid.length} paid order{pos.paid.length === 1 ? "" : "s"} worth <strong>{rm(pos.totalCents)}</strong> for this day {pos.paid.length === 1 ? "is" : "are"} in the POS, so there is no total to add by hand.{pos.open.length ? ` ${pos.open.length} more ${pos.open.length === 1 ? "is" : "are"} waiting for payment at the POS.` : ""}{pos.queued.length ? ` ${pos.queued.length} ${pos.queued.length === 1 ? "is" : "are"} waiting to be sent.` : ""}</p>
+              <p className="mt-2"><Link className="bk-link" href="/portal/integrations/pos">Open the POS screen</Link></p>
+            </div>
+          ) : <p className="bk-muted mt-3 text-xs">Using another POS for food, drinks or retail? Add the total for the day to that POS tally as one line. Only the cash figure belongs in the drawer count.</p>}
           {saved ? (
             <div className="mt-4 rounded-xl border border-zinc-200 px-4 py-3 text-sm dark:border-zinc-800">
               <div className="flex flex-wrap items-center justify-between gap-2">

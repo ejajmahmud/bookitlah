@@ -3,6 +3,7 @@
 import { dropPlanFees, raiseInvoice } from "@/lib/billing";
 import { q, q1 } from "@/lib/db";
 import { back, int, str } from "@/lib/form";
+import { posProvider } from "@/lib/integrations";
 import { enrolLaunch, leaveLaunch, setSetting, waiveExitFee } from "@/lib/launch";
 import { sendEmail } from "@/lib/notify";
 import type { PlanId } from "@/lib/plans";
@@ -106,6 +107,22 @@ export async function counterQrSettingAction(fd: FormData) {
   await setSetting("counter_qr_commission_pct", raw === "" ? "" : String(pct));
   await audit({ user }, "hq.counter_qr_commission", raw === "" ? "standard terms" : `${pct}%`);
   back("/hq", { ok: "Counter QR commission updated. It applies to payments from now on." });
+}
+
+/** Switch the demo POS connection on or off for one business. It uses a simulated till; no outside POS is called. */
+export async function posDemoAction(fd: FormData) {
+  const user = await requireHq();
+  const b = await q1<any>("SELECT id, name FROM businesses WHERE id = $1", [str(fd, "business", 60)]);
+  const provider = posProvider(str(fd, "provider", 20));
+  if (!b || !provider || provider.key === "other") back("/hq", { err: "Choose a business and a POS." });
+  if (str(fd, "to") === "1") {
+    await q("INSERT INTO pos_connections (business_id, provider) VALUES ($1,$2) ON CONFLICT (business_id) DO UPDATE SET provider = EXCLUDED.provider", [b.id, provider.key]);
+  } else {
+    await q("DELETE FROM pos_orders WHERE business_id = $1", [b.id]);
+    await q("DELETE FROM pos_connections WHERE business_id = $1", [b.id]);
+  }
+  await audit({ user }, "hq.pos_demo", `${provider.name}: ${str(fd, "to") === "1" ? "on" : "off"}`, b.id);
+  back("/hq", { ok: `Demo POS connection ${str(fd, "to") === "1" ? "switched on" : "removed"} for ${b.name}.` });
 }
 
 export async function launchSettingAction(fd: FormData) {

@@ -626,4 +626,43 @@ CREATE TABLE integration_requests (
 CREATE INDEX integration_requests_business ON integration_requests(business_id)
 `,
   },
+  {
+    id: "013_pos_demo",
+    sql: `
+CREATE TABLE pos_connections (
+  business_id TEXT PRIMARY KEY REFERENCES businesses(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL,
+  demo BOOLEAN NOT NULL DEFAULT true,
+  status TEXT NOT NULL DEFAULT 'ready',
+  paused BOOLEAN NOT NULL DEFAULT false,
+  offline BOOLEAN NOT NULL DEFAULT false,
+  store_code TEXT NOT NULL DEFAULT '',
+  online_tender TEXT NOT NULL DEFAULT 'BookItLah Online',
+  items JSONB NOT NULL DEFAULT '{}',
+  connected_at TIMESTAMPTZ,
+  last_sync_at TIMESTAMPTZ,
+  created_at ${TS}
+);
+CREATE TABLE pos_orders (
+  id ${ID},
+  business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  outlet_id TEXT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+  booking_id TEXT UNIQUE REFERENCES bookings(id) ON DELETE CASCADE,
+  order_id TEXT UNIQUE REFERENCES orders(id) ON DELETE CASCADE,
+  ref TEXT NOT NULL DEFAULT '',
+  title TEXT NOT NULL DEFAULT '',
+  detail TEXT NOT NULL DEFAULT '',
+  item_code TEXT NOT NULL DEFAULT '',
+  amount_cents INT NOT NULL DEFAULT 0,
+  state TEXT NOT NULL DEFAULT 'queued',
+  tender TEXT NOT NULL DEFAULT '',
+  pos_no TEXT NOT NULL DEFAULT '',
+  date TEXT NOT NULL,
+  synced_at TIMESTAMPTZ,
+  paid_at TIMESTAMPTZ,
+  created_at ${TS}
+);
+CREATE INDEX pos_orders_business ON pos_orders(business_id, date)
+`,
+  },
 ];

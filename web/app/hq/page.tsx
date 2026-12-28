@@ -12,7 +12,8 @@ import Link from "next/link";
 import { logoutAction } from "../auth/actions";
 import { getSetting, GROUPS, type Group, launchState, launchVenues, minPaidMonths } from "@/lib/launch";
 import { LAUNCH_INACTIVE_DAYS } from "@/lib/plans";
-import { counterQrSettingAction, impersonateAction, launchSettingAction, markReturnedAction, releasePlaceAction, setPublishedAction, updateBusinessAction } from "./actions";
+import { POS_PROVIDERS, posProvider } from "@/lib/integrations";
+import { counterQrSettingAction, posDemoAction, impersonateAction, launchSettingAction, markReturnedAction, releasePlaceAction, setPublishedAction, updateBusinessAction } from "./actions";
 
 export const metadata = { title: "Zylax HQ", robots: { index: false } };
 export const dynamic = "force-dynamic";
@@ -43,6 +44,7 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
     q<any>("SELECT a.*, b.name AS business FROM audit_log a LEFT JOIN businesses b ON b.id = a.business_id WHERE a.action LIKE 'hq.%' ORDER BY a.created_at DESC LIMIT 15"),
   ]);
   const [launch, founders] = await Promise.all([launchState(), launchVenues()]);
+  const posDemos = await q<any>("SELECT c.business_id, c.provider, c.status, b.name FROM pos_connections c JOIN businesses b ON b.id = c.business_id ORDER BY b.name");
   const [counterQrPct, posRequests] = await Promise.all([
     getSetting("counter_qr_commission_pct", ""),
     q<any>("SELECT r.*, b.name AS business FROM integration_requests r JOIN businesses b ON b.id = r.business_id ORDER BY r.created_at DESC LIMIT 30"),
@@ -180,6 +182,20 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
           </Card>
           <Card title="POS connection requests" sub="Which POS venues want connected.">
             {posRequests.length ? <ul className="space-y-3 text-sm">{posRequests.map((r) => <li key={r.id}><strong>{r.pos_name}</strong> <span className="bk-muted">· {r.business} · {r.by_name}</span>{r.contact ? <div className="bk-muted text-xs">Contact: {r.contact}</div> : null}{r.note ? <p className="mt-0.5 text-zinc-700 dark:text-zinc-300">{r.note}</p> : null}</li>)}</ul> : <p className="bk-muted text-sm">No requests yet.</p>}
+          </Card>
+          <Card title="Demo POS connection" sub="For sales demos. It uses a simulated till inside BookItLah; no outside POS is called.">
+            <form action={posDemoAction} className="space-y-2">
+              <input type="hidden" name="to" value="1" />
+              <select name="business" required defaultValue="" className="bk-input" aria-label="Business"><option value="" disabled>Choose a business</option>{businesses.map((b: any) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
+              <select name="provider" defaultValue="zeoniq" className="bk-input" aria-label="POS">{POS_PROVIDERS.filter((x) => x.key !== "other").map((x) => <option key={x.key} value={x.key}>{x.name}</option>)}</select>
+              <Submit className="bk-btn-ghost bk-btn-sm">Switch on</Submit>
+            </form>
+            {posDemos.length ? <ul className="mt-3 space-y-2 text-sm">{posDemos.map((d) => (
+              <li key={d.business_id} className="flex flex-wrap items-center justify-between gap-2">
+                <span><strong>{d.name}</strong> <span className="bk-muted">· {posProvider(d.provider)?.name ?? d.provider} · {d.status === "connected" ? "connected" : "not connected yet"}</span></span>
+                <form action={posDemoAction}><input type="hidden" name="to" value="0" /><input type="hidden" name="business" value={d.business_id} /><input type="hidden" name="provider" value={d.provider} /><Submit className="bk-btn-ghost bk-btn-sm" confirm="Remove the demo POS connection and its orders?">Remove</Submit></form>
+              </li>
+            ))}</ul> : null}
           </Card>
           <Card title="Platform connections">
             <div className="space-y-2">
