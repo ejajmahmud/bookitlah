@@ -106,5 +106,5 @@ export async function takePosPaymentAction(fd: FormData) {
     throw e;
   }
   await audit(ctx, "pos.payment", `${done.ref} ${rm(done.paidCents)}`);
-  back(TILL, { ok: `Paid. Booking ${done.ref} is now marked paid in BookItLah.` });
+  back(TILL, { ok: `${rm(done.paidCents)} paid for ${done.ref}. BookItLah is updated.` });
 }

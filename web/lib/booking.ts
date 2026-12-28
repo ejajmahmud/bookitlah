@@ -207,6 +207,8 @@ export interface NewBooking {
   priceCentsOverride?: number | null;
   /** Promo code typed by the customer. Ignored for counter bookings. */
   promoCode?: string;
+  /** Staff booking an event may go further ahead than the normal booking window. */
+  maxAdvanceDays?: number;
 }
 
 function isUniqueViolation(err: unknown) {
@@ -222,7 +224,8 @@ export async function createBooking(input: NewBooking) {
   if (!Number.isInteger(startMin) || startMin % GRID !== 0) throw new BookingError("INVALID");
   const now = myNow();
   if (date < now.date || (date === now.date && startMin + GRID <= now.minutes && input.source !== "counter")) throw new BookingError("PAST");
-  if (date > addDays(now.date, MAX_ADVANCE_DAYS)) throw new BookingError("INVALID");
+  const horizon = input.source === "counter" && input.maxAdvanceDays ? Math.max(MAX_ADVANCE_DAYS, Math.min(730, input.maxAdvanceDays)) : MAX_ADVANCE_DAYS;
+  if (date > addDays(now.date, horizon)) throw new BookingError("INVALID");
 
   try {
     return await tx(async (db) => {
@@ -343,6 +346,8 @@ export async function getBookingByCode(code: string) {
 
 /** Whether the customer may still cancel free of charge. */
 export function canCustomerCancel(b: any) {
+  // A session of a group event is changed or cancelled by the venue, with the rest of the event.
+  if (b.event_id) return false;
   if (!["pending", "confirmed"].includes(b.status)) return false;
   return instantOf(b.date, b.start_min).getTime() - Date.now() >= (b.cancel_hours ?? 12) * 3600_000;
 }
@@ -385,6 +390,7 @@ export async function rescheduleBooking(input: { bookingId: string; outlet: any;
       if (!b) throw new BookingError("NOT_FOUND");
       // Checked under the row lock, so two requests at once cannot both get through.
       if (input.maxMoves != null && b.moved_count >= input.maxMoves) throw new BookingError("TOO_LATE");
+      if (input.byCustomer && b.event_id) throw new BookingError("TOO_LATE");
       const duration = b.end_min - b.start_min;
       const endMin = startMin + duration;
       if (!intervalsFor(outlet, date).some(([o, c]) => startMin >= o && endMin <= c)) throw new BookingError("CLOSED");

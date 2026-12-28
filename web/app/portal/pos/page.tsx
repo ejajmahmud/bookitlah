@@ -21,7 +21,7 @@ export default async function Pos({ searchParams }: { searchParams: Search }) {
   const b = p.booking
     ? await q1<any>(
         `SELECT b.id, b.code, b.service_name, b.price_cents, b.paid_cents, c.name, c.phone, c.email FROM bookings b LEFT JOIN customers c ON c.id = b.customer_id
-         WHERE b.code = $1 AND b.outlet_id = $2 AND b.status IN ('confirmed','checked_in','completed') AND b.paid_cents < b.price_cents`,
+         WHERE b.code = $1 AND b.outlet_id = $2 AND b.status IN ('confirmed','checked_in','completed') AND b.paid_cents < b.price_cents AND b.event_id IS NULL`,
         [p.booking.toUpperCase(), oid]
       )
     : null;

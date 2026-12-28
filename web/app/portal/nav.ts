@@ -13,6 +13,7 @@ export const NAV: NavItem[] = [
   { group: "Today", href: "/portal", label: "Overview" },
   { group: "Today", href: "/portal/calendar", label: "Calendar" },
   { group: "Today", href: "/portal/bookings", label: "Bookings" },
+  { group: "Today", href: "/portal/events", label: "Events and groups", minRole: "manager" },
   { group: "Today", href: "/portal/checkin", label: "QR check-in" },
   { group: "Today", href: "/portal/pos", label: "Counter POS" },
   { group: "Manage", href: "/portal/customers", label: "Customers" },

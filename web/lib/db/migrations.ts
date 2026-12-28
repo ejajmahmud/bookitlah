@@ -665,4 +665,34 @@ CREATE TABLE pos_orders (
 CREATE INDEX pos_orders_business ON pos_orders(business_id, date)
 `,
   },
+  {
+    id: "014_group_events",
+    sql: `
+CREATE TABLE group_events (
+  id ${ID},
+  code TEXT NOT NULL UNIQUE,
+  business_id TEXT NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  outlet_id TEXT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+  customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+  kind TEXT NOT NULL DEFAULT 'corporate',
+  title TEXT NOT NULL DEFAULT '',
+  company TEXT NOT NULL DEFAULT '',
+  pax INT NOT NULL DEFAULT 1,
+  notes TEXT NOT NULL DEFAULT '',
+  extras JSONB NOT NULL DEFAULT '[]',
+  deposit_type TEXT NOT NULL DEFAULT 'none',
+  deposit_value INT NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'confirmed',
+  invoice_id TEXT REFERENCES invoices(id) ON DELETE SET NULL,
+  by_name TEXT NOT NULL DEFAULT '',
+  cancelled_at TIMESTAMPTZ,
+  created_at ${TS}
+);
+CREATE INDEX group_events_outlet ON group_events(outlet_id, created_at);
+ALTER TABLE bookings ADD COLUMN event_id TEXT REFERENCES group_events(id) ON DELETE SET NULL;
+CREATE INDEX bookings_event ON bookings(event_id);
+ALTER TABLE pos_orders ADD COLUMN event_id TEXT UNIQUE REFERENCES group_events(id) ON DELETE CASCADE;
+ALTER TABLE pos_orders ADD COLUMN payment_id TEXT UNIQUE REFERENCES payments(id) ON DELETE CASCADE
+`,
+  },
 ];

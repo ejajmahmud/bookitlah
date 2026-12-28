@@ -68,6 +68,7 @@ export async function createOrder(input: {
       } else if (l.kind === "booking") {
         const b = (await db.query<any>("SELECT * FROM bookings WHERE id = $1 AND outlet_id = $2 AND status IN ('confirmed','checked_in','completed') FOR UPDATE", [l.id, outlet.id]))[0];
         if (!b) throw new PosError("That booking cannot be paid here.");
+        if (b.event_id) throw new PosError(`Booking ${b.code} is part of a group event. Take the payment from the event, under Events.`);
         const balance = b.price_cents - b.paid_cents;
         if (balance <= 0) throw new PosError(`Booking ${b.code} is already fully paid.`);
         items.push({ kind: "booking", ref: b.id, name: `Balance for booking ${b.code} (${b.service_name})`, qty: 1, cents: balance, member: b.member_id ?? member });

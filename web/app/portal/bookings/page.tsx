@@ -50,7 +50,7 @@ export default async function Bookings({ searchParams }: { searchParams: Search 
                 {rows.map((b) => (
                   <tr key={b.id}>
                     <td className="whitespace-nowrap font-semibold">{date ? "" : `${b.date} `}{fmtTime(b.start_min)}</td>
-                    <td><a className="bk-link" href={`/booking/${b.code}`} target="_blank" rel="noopener noreferrer">{b.code}</a><div className="bk-muted text-xs">{b.source === "counter_qr" ? "counter QR" : b.source}</div></td>
+                    <td><a className="bk-link" href={`/booking/${b.code}`} target="_blank" rel="noopener noreferrer">{b.code}</a><div className="bk-muted text-xs">{b.event_id ? <Link className="bk-link" href={`/portal/events/${b.event_id}`}>group event</Link> : b.source === "counter_qr" ? "counter QR" : b.source}</div></td>
                     <td>{b.customer_name ?? "Guest"}<div className="bk-muted text-xs">{b.customer_phone ? `+${b.customer_phone}` : ""}</div></td>
                     <td>{b.service_name}{b.notes ? <div className="bk-muted text-xs">{b.notes}</div> : null}</td>
                     <td>{b.resource_name}</td><td>{rm(b.price_cents)}</td><td>{rm(b.paid_cents)}</td>
@@ -58,7 +58,7 @@ export default async function Bookings({ searchParams }: { searchParams: Search 
                     <td>
                       <div className="flex flex-wrap justify-end gap-1.5">
                         {b.status === "confirmed" ? act(b.id, "checked_in", "Check in", "bk-btn bk-btn-sm") : null}
-                        {["confirmed", "checked_in"].includes(b.status) && b.paid_cents < b.price_cents ? <Link className="bk-btn-ghost bk-btn-sm" href={`/portal/pos?booking=${b.code}`}>Take payment</Link> : null}
+                        {["confirmed", "checked_in"].includes(b.status) && b.paid_cents < b.price_cents ? <Link className="bk-btn-ghost bk-btn-sm" href={b.event_id ? `/portal/events/${b.event_id}` : `/portal/pos?booking=${b.code}`}>Take payment</Link> : null}
                         {b.status === "checked_in" ? act(b.id, "completed", "Complete") : null}
                         {["pending", "confirmed"].includes(b.status) ? <Link className="bk-btn-ghost bk-btn-sm" href={`/portal/bookings/move?id=${b.id}`}>Move</Link> : null}
                         {b.status === "confirmed" ? act(b.id, "no_show", "No-show", "bk-btn-ghost bk-btn-sm", "Mark as a no-show? Any deposit is kept.") : null}

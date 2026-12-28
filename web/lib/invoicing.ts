@@ -139,6 +139,22 @@ export async function createManualInvoice(input: ManualInvoiceInput) {
   });
 }
 
+/**
+ * An event is paid through one invoice. What has been paid on it is spread over the event's sessions in date
+ * order, so each booking shows the right amount paid on the calendar, at check-in and on its ticket.
+ */
+export async function spreadEventPayment(db: Queryable, invoiceId: string, paidCents: number) {
+  const ev = (await db.query<{ id: string }>("SELECT id FROM group_events WHERE invoice_id = $1", [invoiceId]))[0];
+  if (!ev) return;
+  const sessions = await db.query<any>("SELECT id, price_cents FROM bookings WHERE event_id = $1 AND status IN ('confirmed','checked_in','completed') ORDER BY date, start_min, created_at", [ev.id]);
+  let left = Math.max(0, paidCents);
+  for (const s of sessions) {
+    const part = Math.min(s.price_cents, left);
+    left -= part;
+    await db.query("UPDATE bookings SET paid_cents = $2 WHERE id = $1", [s.id, part]);
+  }
+}
+
 async function lockInvoice(db: Queryable, invoiceId: string, businessId: string) {
   const inv = (await db.query<any>("SELECT * FROM invoices WHERE id = $1 AND business_id = $2 FOR UPDATE", [invoiceId, businessId]))[0];
   if (!inv) throw new InvoiceError("NOT_FOUND", "Invoice not found.");
@@ -174,6 +190,7 @@ export async function recordInvoicePayment(invoiceId: string, businessId: string
     const paid = inv.paid_cents + amount;
     const status = paid + inv.credited_cents >= inv.total_cents ? "paid" : "part_paid";
     const invoice = (await db.query<any>("UPDATE invoices SET paid_cents = $2, status = $3 WHERE id = $1 RETURNING *", [inv.id, paid, status]))[0];
+    await spreadEventPayment(db, inv.id, paid);
     return { invoice, payment };
   });
 }

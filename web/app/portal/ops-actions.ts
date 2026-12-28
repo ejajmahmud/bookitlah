@@ -70,6 +70,7 @@ export async function bookingStatusAction(fd: FormData) {
     if (b.customer_id) await q("UPDATE customers SET last_visit_at = now() WHERE id = $1", [b.customer_id]);
     back(here, { ok: `${b.code} marked as completed.` });
   }
+  if (to === "cancelled" && b.event_id) back(here, { err: "This booking is a session of a group event. Cancel the event from Events, so its invoice and deposit are handled together." });
   if (to === "cancelled" || to === "no_show") {
     if (to === "cancelled" && !atLeast(ctx, "manager") && (await q1("SELECT 1 FROM payments WHERE booking_id = $1 AND status = 'paid' AND online", [b.id]))) {
       back(here, { err: "This booking was paid online, so cancelling it sends a refund. Ask a manager to cancel it." });
