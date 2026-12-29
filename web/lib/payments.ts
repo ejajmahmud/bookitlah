@@ -181,6 +181,16 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
     )[0];
     if (!pay) return null;
 
+    if (pay.purpose === "order") {
+      // A package bought before the account exists. Only a waiting order for exactly this amount is marked paid.
+      const order = (await db.query<any>("UPDATE plan_orders SET status = 'paid', paid_at = now() WHERE id = $1 AND status = 'pending' AND amount_cents = $2 RETURNING *", [pay.plan_order_id, pay.amount_cents]))[0];
+      if (!order) {
+        await db.query("UPDATE payments SET status = 'refund_due' WHERE id = $1", [pay.id]);
+        return { pay, booking: null, invoice: null, conflict: false, mismatch: true };
+      }
+      return { pay, booking: null, invoice: null, conflict: false, order };
+    }
+
     if (pay.purpose === "subscription") {
       // Only an open invoice for exactly this amount can be settled. A payment link made before a plan change, or for
       // an invoice since voided, must not buy the new terms: it is flagged for refund instead.
@@ -230,7 +240,10 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
   });
   if (!result) return null;
 
-  if ((result as any).subInvoice) {
+  if ((result as any).order) {
+    const { emailOrderPaid } = await import("@/lib/orders");
+    await emailOrderPaid((result as any).order).catch(() => {});
+  } else if ((result as any).subInvoice) {
     await emailSubscriptionReceipt((result as any).subInvoice.id).catch(() => {});
   } else if (result.conflict) {
     await refundPayment(result.pay.id).catch(() => {});
@@ -251,7 +264,7 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
 export async function syncPayment(paymentId: string) {
   const pay = await q1<any>("SELECT * FROM payments WHERE id = $1", [paymentId]);
   if (!pay || !['pending', 'failed'].includes(pay.status) || !pay.provider_ref) return pay;
-  const keys = pay.purpose === "subscription" ? platformKeys() : outletKeysStored(await q1("SELECT * FROM outlets WHERE id = $1", [pay.outlet_id]));
+  const keys = pay.purpose === "subscription" || pay.purpose === "order" ? platformKeys() : outletKeysStored(await q1("SELECT * FROM outlets WHERE id = $1", [pay.outlet_id]));
   if (!keys) return pay;
   try {
     const data = await hitpay(keys, `/payment-requests/${pay.provider_ref}`);
@@ -348,4 +361,28 @@ export async function emailSubscriptionReceipt(subInvoiceId: string) {
     ctaLabel: "View receipt",
     ctaUrl: `${appUrl()}/checkout/receipt/${inv.id}`,
   });
+}
+
+/** Start checkout for a package bought before the account exists, paid to Zylax. */
+export async function startOrderPayment(order: any) {
+  const keys = platformKeys();
+  if (!keys) throw new Error("GATEWAY_INACTIVE");
+  const pay = (
+    await q<any>("INSERT INTO payments (plan_order_id, purpose, amount_cents, online, date) VALUES ($1,'order',$2,true,$3) RETURNING *", [order.id, order.amount_cents, myNow().date])
+  )[0];
+  await q("UPDATE plan_orders SET payment_id = $2 WHERE id = $1", [order.id, pay.id]);
+  const data = await hitpay(keys, "/payment-requests", {
+    method: "POST",
+    body: {
+      amount: (order.amount_cents / 100).toFixed(2),
+      currency: "MYR",
+      purpose: `BookItLah ${order.plan} package`,
+      reference_number: pay.id,
+      email: order.email || undefined,
+      redirect_url: `${appUrl()}/buy/success?o=${order.token}`,
+      webhook: `${appUrl()}/api/webhooks/hitpay?o=platform`,
+    },
+  });
+  await q("UPDATE payments SET provider_ref = $2, checkout_url = $3 WHERE id = $1", [pay.id, String(data.id), String(data.url)]);
+  return String(data.url);
 }

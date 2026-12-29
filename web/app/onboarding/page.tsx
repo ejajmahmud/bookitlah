@@ -3,9 +3,10 @@ import { Field, Logo, Notice } from "@/components/ui";
 import { q, q1 } from "@/lib/db";
 import { back, bool, int, type Search, sp, str } from "@/lib/form";
 import { AGREEMENT_TERMS, enrolLaunch, GROUPS, groupOf, LaunchFull, launchState, sendAgreementCopy } from "@/lib/launch";
-import { raiseInvoice } from "@/lib/billing";
 import { INDUSTRIES, isIndustry, SECTIONS } from "@/lib/industries";
-import { createBusiness } from "@/lib/onboarding";
+import { createBusiness, OrderGone } from "@/lib/onboarding";
+import { orderByToken } from "@/lib/orders";
+import { emailSubscriptionReceipt } from "@/lib/payments";
 import { PLANS, TRIAL_DAYS } from "@/lib/plans";
 import { audit, clientIp, requireUser } from "@/lib/session";
 import { rm } from "@/lib/util";
@@ -21,7 +22,10 @@ async function createAction(fd: FormData) {
   if (await q1("SELECT 1 FROM members WHERE user_id = $1 AND active", [user.id])) redirect("/portal");
   const launch = str(fd, "offer") === "launch";
   const trial = !launch && str(fd, "trial") === "1";
-  const here = launch ? "/onboarding?offer=launch" : trial ? "/onboarding?trial=1" : "/onboarding";
+  const token = launch || trial ? "" : str(fd, "order", 80);
+  // Outside the founding offer and the trial, a business exists only once its package is paid for.
+  if (!launch && !trial && !token) redirect("/buy");
+  const here = launch ? "/onboarding?offer=launch" : trial ? "/onboarding?trial=1" : `/onboarding?order=${token}`;
   const name = str(fd, "name", 80);
   const industry = str(fd, "industry", 30);
   const signer = str(fd, "signer", 80);
@@ -36,7 +40,14 @@ async function createAction(fd: FormData) {
     if (!state.open || state.places[groupOf(category)].left <= 0) back(here, { err: `The open founding places for ${GROUPS[groupOf(category)].toLowerCase()} are taken. You can start a ${TRIAL_DAYS}-day trial instead, or contact us to join the waiting list.` });
   }
   const plan = launch ? "starter" : str(fd, "plan");
-  const { business, outlet } = await createBusiness(user, { name, industry, area: str(fd, "area", 60), address: str(fd, "address", 200), phone: str(fd, "phone", 30), units: int(fd, "units", 2), plan, mode: launch || trial ? "trial" : "buy", cycle: str(fd, "cycle", 10) });
+  let made;
+  try {
+    made = await createBusiness(user, { name, industry, area: str(fd, "area", 60), address: str(fd, "address", 200), phone: str(fd, "phone", 30), units: int(fd, "units", 2), plan, mode: "trial", orderToken: token || undefined });
+  } catch (e) {
+    if (!(e instanceof OrderGone)) throw e;
+    redirect("/buy?err=" + encodeURIComponent("That payment has already been used to set up a business, or it was not completed. Sign in to open your portal, or contact us on 012-510 9716."));
+  }
+  const { business, outlet, invoice } = made;
   await q("UPDATE outlets SET published = true WHERE id = $1", [outlet.id]);
   if (launch) {
     try {
@@ -50,11 +61,10 @@ async function createAction(fd: FormData) {
       redirect("/portal?ok=" + encodeURIComponent(`The last founding place for your venue type was just taken, so your venue starts on a ${TRIAL_DAYS}-day free trial instead. Contact us to join the waiting list.`));
     }
   }
-  if (!trial) {
-    // Bought, not tried: the first invoice is raised now and the portal opens once it is paid.
-    await raiseInvoice(business);
-    await audit({ user, business }, "business.created", `${name} (${INDUSTRIES[industry].label}) on ${plan}, awaiting payment`);
-    redirect("/checkout");
+  if (invoice) {
+    await emailSubscriptionReceipt(invoice.id).catch(() => {});
+    await audit({ user, business }, "business.created", `${name} (${INDUSTRIES[industry].label}) on ${business.plan}, paid ${invoice.number}`);
+    redirect("/portal?ok=" + encodeURIComponent(`Welcome. Your ${PLANS[business.plan as "starter" | "pro" | "multi"]?.name ?? ""} package is active until ${invoice.period_end}. Check your services and prices, then share your booking link.`));
   }
   await audit({ user, business }, "business.created", `${name} (${INDUSTRIES[industry].label}) on ${plan} trial`);
   redirect("/portal?ok=" + encodeURIComponent(`Welcome. Your ${TRIAL_DAYS}-day free trial has started. Check your services and prices, then share your booking link.`));
@@ -67,18 +77,23 @@ export default async function Onboarding({ searchParams }: { searchParams: Searc
   const state = await launchState();
   const launch = p.offer === "launch" && state.open && state.totalLeft > 0;
   const trial = !launch && p.trial === "1";
+  const order = launch || trial ? null : await orderByToken(p.order ?? "");
+  if (order && order.status === "pending") redirect(`/buy/success?o=${order.token}`);
+  if (!launch && !trial && order?.status !== "paid") redirect(p.offer === "launch" ? "/buy?err=" + encodeURIComponent("The open founding places are taken for now. You can buy a package here, or contact us to join the waiting list.") : "/buy");
   const wantPlan = ["starter", "pro", "multi"].includes(p.plan ?? "") ? p.plan : "pro";
   const wantIndustry = isIndustry(p.industry ?? "") ? p.industry : "";
   return (
     <main className="mx-auto max-w-2xl px-4 py-10 sm:px-6">
       <Logo />
       <h1 className="bk-h1 mt-8">{launch ? "Claim your founding place" : "Set up your business"}</h1>
-      <p className="bk-muted mt-1 text-sm">{launch ? "The Pro package free for 12 months under a one-year agreement. You pay 5% only on bookings your customers pay for online." : trial ? `This takes about a minute. You can change everything later. No payment is needed for the ${TRIAL_DAYS}-day trial.` : "Tell us what you run and we set BookItLah up for it. This takes about a minute, and payment is the next step."}</p>
+      <p className="bk-muted mt-1 text-sm">{launch ? "The Pro package free for 12 months under a one-year agreement. You pay 5% only on bookings your customers pay for online." : trial ? `This takes about a minute. You can change everything later. No payment is needed for the ${TRIAL_DAYS}-day trial.` : "Tell us what you run and we set BookItLah up for it. This takes about a minute. You can change everything later."}</p>
       <div className="mt-6"><Notice err={p.err ?? (p.offer === "launch" && !launch ? "The open founding places are taken for now. You can buy a package below, or contact us to join the waiting list." : undefined)} /></div>
-      {!launch && state.open && state.totalLeft > 0 ? <p className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">Founding venue places are open: Pro free for 12 months, 5% on online bookings, one-year agreement. <Link className="bk-pill" href="/onboarding?offer=launch">Take that offer instead</Link>.</p> : null}
+      {!launch && !order && state.open && state.totalLeft > 0 ? <p className="mb-5 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200">Founding venue places are open: Pro free for 12 months, 5% on online bookings, one-year agreement. <Link className="bk-pill" href="/onboarding?offer=launch">Take that offer instead</Link>.</p> : null}
       <form action={createAction} className="bk-card space-y-5">
         <input type="hidden" name="offer" value={launch ? "launch" : ""} />
         {trial ? <input type="hidden" name="trial" value="1" /> : null}
+        {order ? <input type="hidden" name="order" value={order.token} /> : null}
+        {order ? <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950 dark:text-emerald-200"><strong>Paid: {PLANS[order.plan as "starter" | "pro" | "multi"]?.name} package, {order.cycle === "yearly" ? "1 year" : "1 month"}, {rm(order.amount_cents)}.</strong> Step 3 of 3. Your paid period starts today, when you finish this page.</p> : null}
         <Field label="Business name"><input className="bk-input" name="name" required minLength={2} maxLength={80} placeholder="Your business name" /></Field>
         <fieldset>
           <legend className="bk-label">What kind of business do you run?</legend>
@@ -118,9 +133,9 @@ export default async function Onboarding({ searchParams }: { searchParams: Searc
             <Field label="Your full name, as your signature" className="mt-4"><input className="bk-input" name="signer" required minLength={3} maxLength={80} autoComplete="name" defaultValue={user.name} /></Field>
             <label className="mt-3 flex items-start gap-2 text-sm text-zinc-800 dark:text-zinc-200"><input type="checkbox" name="agree" required className="mt-1" /><span>I am authorised to accept this agreement for my business, and I accept it.</span></label>
           </fieldset>
-        ) : (
+        ) : trial ? (
           <fieldset>
-            <legend className="bk-label">{trial ? "Package to try" : "Package"}</legend>
+            <legend className="bk-label">Package to try</legend>
             <div className="grid gap-2 sm:grid-cols-3">
               {(["starter", "pro", "multi"] as const).map((id) => (
                 <label key={id} className="cursor-pointer">
@@ -132,15 +147,10 @@ export default async function Onboarding({ searchParams }: { searchParams: Searc
                 </label>
               ))}
             </div>
-            {trial ? <p className="bk-muted mt-2 text-xs">You are not charged during the trial and can switch package anytime.</p> : (
-              <div className="mt-3 flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">
-                <label className="flex items-center gap-2"><input type="radio" name="cycle" value="monthly" defaultChecked /> Pay monthly</label>
-                <label className="flex items-center gap-2"><input type="radio" name="cycle" value="yearly" /> Pay yearly, 2 months free on Starter and Pro</label>
-              </div>
-            )}
+            <p className="bk-muted mt-2 text-xs">You are not charged during the trial and can switch package anytime.</p>
           </fieldset>
-        )}
-        <Submit className="bk-btn w-full !py-3">{launch ? "Accept and create my venue" : trial ? "Start my trial" : "Continue to payment"}</Submit>
+        ) : null}
+        <Submit className="bk-btn w-full !py-3">{launch ? "Accept and create my venue" : trial ? "Start my trial" : "Open my portal"}</Submit>
       </form>
     </main>
   );

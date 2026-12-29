@@ -81,7 +81,7 @@ export default function Pricing() {
                 <ul className={`mt-6 flex-1 space-y-2.5 border-t pt-6 text-sm ${pro ? "border-white/20 text-white" : "border-zinc-200 text-zinc-800 dark:border-zinc-800 dark:text-zinc-200"}`}>
                   {c.points.map((pt) => <li key={pt} className="flex items-start gap-2.5"><Tick className={`mt-0.5 ${pro ? "text-white" : "text-blue-600 dark:text-blue-400"}`} /><span>{soon(pt)}</span></li>)}
                 </ul>
-                <Link href={c.id === "multi" ? "/contact" : `/auth/register?as=business`} className={`mt-8 inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold transition-colors ${pro ? "bg-white text-blue-700 hover:bg-blue-50" : "bg-blue-600 text-white hover:bg-blue-700"}`}>
+                <Link href={c.id === "multi" ? "/contact" : `/buy`} className={`mt-8 inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold transition-colors ${pro ? "bg-white text-blue-700 hover:bg-blue-50" : "bg-blue-600 text-white hover:bg-blue-700"}`}>
                   {c.id === "multi" ? "Get a quote" : "Buy now"}
                 </Link>
               </section>
@@ -197,7 +197,7 @@ export default function Pricing() {
             <p className="mt-2 text-sm leading-relaxed text-zinc-300">No setup fee. Cancel anytime.</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Link href="/auth/register?as=business" className="bk-btn !px-6 py-3 !font-bold">Buy now</Link>
+            <Link href="/buy" className="bk-btn !px-6 py-3 !font-bold">Buy now</Link>
             <Link href="/contact" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/25 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-white/10">Talk to us</Link>
           </div>
         </div>

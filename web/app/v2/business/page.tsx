@@ -121,7 +121,7 @@ export default function Business() {
             <h1 className={`${h1Cls} mt-4`}>Bookings, counter sales and staff in one system.</h1>
             <p className={`${leadCls} mt-5 max-w-xl`}>Built in Kuala Lumpur by Zylax Technologies for sports venues, barbershops, gaming centres and salons. From RM79 a month, with no setup fee.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/auth/register?as=business" className="bk-btn !px-6 !py-3">Buy now</Link>
+              <Link href="/buy" className="bk-btn !px-6 !py-3">Buy now</Link>
               <Link href="/v2/launch" className="bk-btn-ghost !px-6 !py-3">Founding venue offer</Link>
               <Link href="/v2/pricing" className="bk-btn-ghost !px-6 !py-3">See packages</Link>
             </div>
@@ -257,7 +257,7 @@ export default function Business() {
           <h2 className="mx-auto max-w-2xl text-balance text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl">Set up in an afternoon</h2>
           <p className="mx-auto mt-4 max-w-xl text-pretty text-base leading-relaxed text-zinc-300">Tell us your outlets, services or courts, opening hours and prices. We help you set up your booking page and staff accounts.</p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
-            <Link href="/auth/register?as=business" className="bk-btn !px-6 py-3 !font-bold">Buy now</Link>
+            <Link href="/buy" className="bk-btn !px-6 py-3 !font-bold">Buy now</Link>
             <Link href="/contact" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/25 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-white/10">Talk to us</Link>
           </div>
           <p className="mt-6 text-sm text-zinc-400">WhatsApp support, 9am to 9pm, Malaysia time.</p>

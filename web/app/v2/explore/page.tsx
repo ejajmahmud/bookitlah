@@ -53,7 +53,7 @@ export default async function Explore({ searchParams }: { searchParams: Search }
         <div className="mt-6 rounded-2xl border border-dashed border-zinc-300 px-6 py-14 text-center dark:border-zinc-700">
           <p className="font-semibold text-zinc-900 dark:text-white">{t("no_results")}</p>
           <p className="bk-muted mt-1 text-sm">
-            <Link className="bk-link" href="/v2/explore">Clear filters</Link> or <Link className="bk-link" href="/auth/register?as=business">list your venue</Link>.
+            <Link className="bk-link" href="/v2/explore">Clear filters</Link> or <Link className="bk-link" href="/buy">list your venue</Link>.
           </p>
         </div>
       )}

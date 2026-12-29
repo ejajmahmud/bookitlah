@@ -39,11 +39,13 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
       [month]
     ),
     q<any>("SELECT * FROM leads ORDER BY created_at DESC LIMIT 10"),
-    q<any>("SELECT p.id, p.amount_cents, p.date, p.provider_ref, b.name FROM payments p JOIN businesses b ON b.id = p.business_id WHERE p.purpose = 'subscription' AND p.status = 'refund_due' ORDER BY p.created_at DESC LIMIT 20"),
+    q<any>("SELECT p.id, p.amount_cents, p.date, p.provider_ref, COALESCE(b.name, o.email, '') AS name FROM payments p LEFT JOIN businesses b ON b.id = p.business_id LEFT JOIN plan_orders o ON o.id = p.plan_order_id WHERE p.purpose IN ('subscription','order') AND p.status = 'refund_due' ORDER BY p.created_at DESC LIMIT 20"),
     q<any>("SELECT path, message, COUNT(*)::int AS n, MAX(created_at) AS last FROM error_log WHERE created_at > now() - interval '7 days' GROUP BY path, message ORDER BY last DESC LIMIT 12"),
     q<any>("SELECT a.*, b.name AS business FROM audit_log a LEFT JOIN businesses b ON b.id = a.business_id WHERE a.action LIKE 'hq.%' ORDER BY a.created_at DESC LIMIT 15"),
   ]);
   const [launch, founders] = await Promise.all([launchState(), launchVenues()]);
+  // Packages paid for on the buy page whose buyer has not created the account and business yet.
+  const waitingOrders = await q<any>("SELECT id, token, email, plan, cycle, amount_cents, paid_at FROM plan_orders WHERE status = 'paid' ORDER BY paid_at DESC LIMIT 30");
   const posDemos = await q<any>("SELECT c.business_id, c.provider, c.status, b.name FROM pos_connections c JOIN businesses b ON b.id = c.business_id ORDER BY b.name");
   const [counterQrPct, posRequests] = await Promise.all([
     getSetting("counter_qr_commission_pct", ""),
@@ -158,6 +160,13 @@ export default async function Hq({ searchParams }: { searchParams: Search }) {
           </TableWrap>
         </Card>
 
+        {waitingOrders.length ? (
+          <Card title="Paid, business not set up yet" sub="These buyers paid on the buy page and have not finished creating their account and business. Their paid period starts when they finish. Send them their link if they ask." className="mt-5 border-blue-300 dark:border-blue-800">
+            <TableWrap><table className="bk-table"><thead><tr><th>Email</th><th>Package</th><th>Amount</th><th>Paid</th><th>Their link</th></tr></thead><tbody>
+              {waitingOrders.map((o) => <tr key={o.id}><td className="font-semibold">{o.email}</td><td>{PLANS[o.plan as keyof typeof PLANS]?.name ?? o.plan}, {o.cycle}</td><td>{rm(o.amount_cents)}</td><td>{new Date(o.paid_at).toLocaleDateString("en-MY", { dateStyle: "medium", timeZone: "Asia/Kuala_Lumpur" })}</td><td><Link className="bk-link" href={`/buy/success?o=${o.token}`}>Open</Link></td></tr>)}
+            </tbody></table></TableWrap>
+          </Card>
+        ) : null}
         {strayPayments.length ? (
           <Card title="Subscription payments to return" sub="Paid through a checkout link that no longer matched an open invoice, for example after a package change. Refund each one from the Zylax HitPay dashboard, then mark it done." className="mt-5 border-amber-300 dark:border-amber-800">
             <TableWrap><table className="bk-table"><thead><tr><th>Business</th><th>Amount</th><th>Date</th><th>HitPay request</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>

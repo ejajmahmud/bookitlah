@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   const pay = await q1<any>("SELECT * FROM payments WHERE id = $1", [params.get("reference_number") ?? ""]);
   if (!pay) return NextResponse.json({ ok: true, ignored: "unknown reference" });
   // The payment must belong to the gateway that signed this call, and the amount must match.
-  if (scope === "platform" ? pay.purpose !== "subscription" : pay.outlet_id !== scope) return NextResponse.json({ error: "Reference mismatch" }, { status: 400 });
+  if (scope === "platform" ? pay.purpose !== "subscription" && pay.purpose !== "order" : pay.outlet_id !== scope) return NextResponse.json({ error: "Reference mismatch" }, { status: 400 });
   const amount = Math.round(Number(params.get("amount") ?? "0") * 100);
   if (params.get("status") === "completed" && amount >= pay.amount_cents && (params.get("currency") ?? "MYR").toUpperCase() === "MYR") {
     await settlePayment(pay.id, params.get("payment_id") ?? "", params.get("payment_type") ?? "");

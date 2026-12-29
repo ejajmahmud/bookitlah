@@ -58,7 +58,7 @@ export default async function Explore({ searchParams }: { searchParams: Search }
           <p className="v2-sub mx-auto mt-2 max-w-md text-sm leading-relaxed">Try a different area or venue type. If you run a venue, you can list it here yourself.</p>
           <div className="mt-6 flex flex-wrap justify-center gap-3">
             {filtered ? <Link href="/explore" className="v2-btn-soft">Clear filters</Link> : null}
-            <Link href="/auth/register?as=business" className="v2-btn">List your venue</Link>
+            <Link href="/buy" className="v2-btn">List your venue</Link>
           </div>
         </div>
       )}

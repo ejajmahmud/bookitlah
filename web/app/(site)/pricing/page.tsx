@@ -51,8 +51,8 @@ const FAQ: [string, ReactNode][] = [
 export default function Pricing() {
   const trial = "Buy now";
   const plans: PlanCard[] = [
-    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: PLANS.starter.blurb, points: ["Online booking page", "Live slots and calendar", "Counter POS and inventory", "QR check-in", "Invoices by email", "Online payment by DuitNow QR and FPX", "Up to 5 staff accounts"], href: "/auth/register?as=business&plan=starter", cta: trial, featured: false },
-    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: PLANS.pro.blurb, points: ["Everything in Starter", "Unlimited staff accounts", "AI Assistant", "WhatsApp bot and reminders", "Boss on WhatsApp", "Peak and off-peak pricing", "Staff commissions"].map(soon), href: "/auth/register?as=business&plan=pro", cta: trial, featured: true },
+    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: PLANS.starter.blurb, points: ["Online booking page", "Live slots and calendar", "Counter POS and inventory", "QR check-in", "Invoices by email", "Online payment by DuitNow QR and FPX", "Up to 5 staff accounts"], href: "/buy?plan=starter", cta: trial, featured: false },
+    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: PLANS.pro.blurb, points: ["Everything in Starter", "Unlimited staff accounts", "AI Assistant", "WhatsApp bot and reminders", "Boss on WhatsApp", "Peak and off-peak pricing", "Staff commissions"].map(soon), href: "/buy?plan=pro", cta: trial, featured: true },
     { id: "multi", name: PLANS.multi.name, monthly: "From RM299", yearly: null, blurb: PLANS.multi.blurb, points: ["Everything in Pro, at every branch", "2 outlets included", "Multi-outlet analytics", "Dedicated onboarding manager", "API and webhooks, on quote"], href: "/contact", cta: "Get a quote", featured: false },
   ];
   return (
@@ -60,7 +60,7 @@ export default function Pricing() {
       <section className={`${wrap} flex flex-col items-center pt-10 text-center sm:pt-16`}>
         <Link href="/launch" className="v2-glass inline-flex min-h-9 items-center gap-2 rounded-full py-1 pl-1.5 pr-3.5 text-xs font-bold sm:text-sm">
           <span className="rounded-full bg-blue-600 px-2.5 py-1 text-[11px] font-extrabold leading-none text-white">First 60 venues</span>
-          Pro free for 12 months
+          Get Now
           <Chevron />
         </Link>
         <h1 className={`${h1} mt-6 max-w-3xl`}>Three packages, sized to your business</h1>
@@ -161,7 +161,7 @@ export default function Pricing() {
       </section>
 
       <Closing title="Get your business booking online today" text="No setup fee. Cancel anytime." img="/images/venues/futsal.jpg">
-        <Link href="/auth/register?as=business" className="v2-btn">Buy now</Link>
+        <Link href="/buy" className="v2-btn">Buy now</Link>
         <Link href="/contact" className="v2-btn-white">Talk to us</Link>
       </Closing>
     </main>

@@ -67,7 +67,7 @@ export default async function Home() {
                 <h1 className="text-balance text-4xl font-extrabold leading-[1.06] tracking-tight text-white sm:text-5xl lg:text-6xl">Stop managing bookings on WhatsApp.</h1>
                 <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-zinc-200 sm:text-lg">BookItLah gives your venue its own booking page with live slots, online payment and a counter POS. Customers book themselves, and the slot is locked the moment they do.</p>
                 <div className="mt-8 flex flex-wrap gap-3">
-                  <Link href="/auth/register?as=business" className="bk-btn !px-6 !py-3">Buy now</Link>
+                  <Link href="/buy" className="bk-btn !px-6 !py-3">Buy now</Link>
                   <Link href="/v2/business" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/30 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10">See how it works</Link>
                 </div>
                 <ul className="mt-8 flex flex-col gap-2 text-sm font-medium text-zinc-200 sm:flex-row sm:flex-wrap sm:gap-x-6">
@@ -242,7 +242,7 @@ export default async function Home() {
                       <li key={x} className="flex items-start gap-2.5"><Tick className={`mt-0.5 ${pro ? "text-white" : "text-blue-600 dark:text-blue-400"}`} /><span>{soon(x)}</span></li>
                     ))}
                   </ul>
-                  <Link href={c.id === "multi" ? "/contact" : "/auth/register?as=business"} className={`mt-8 inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold transition-colors ${pro ? "bg-white text-blue-700 hover:bg-blue-50" : "bk-btn"}`}>{c.id === "multi" ? "Get a quote" : "Buy now"}</Link>
+                  <Link href={c.id === "multi" ? "/contact" : "/buy"} className={`mt-8 inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold transition-colors ${pro ? "bg-white text-blue-700 hover:bg-blue-50" : "bk-btn"}`}>{c.id === "multi" ? "Get a quote" : "Buy now"}</Link>
                 </Reveal>
               );
             })}
@@ -266,7 +266,7 @@ export default async function Home() {
               ))}
             </dl>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/auth/register?as=business" className="bk-btn !px-5 py-2.5 !font-bold">{t("owner_cta")}</Link>
+              <Link href="/buy" className="bk-btn !px-5 py-2.5 !font-bold">{t("owner_cta")}</Link>
               <Link href="/v2/pricing" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/25 px-5 py-2.5 text-sm font-bold text-white transition-colors hover:bg-white/10">{t("nav_pricing")}</Link>
             </div>
             <Link href="/v2/launch" className="group mt-8 flex items-center justify-between gap-4 rounded-xl border border-white/15 bg-white/5 px-4 py-3.5 transition-colors hover:bg-white/10">

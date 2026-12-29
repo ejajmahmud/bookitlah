@@ -744,4 +744,24 @@ CREATE INDEX rentals_item ON rentals(item_id, collect_date);
 CREATE INDEX rentals_outlet ON rentals(outlet_id, collect_date)
 `,
   },
+  {
+    id: "017_plan_orders",
+    sql: `
+CREATE TABLE plan_orders (
+  id ${ID},
+  token TEXT NOT NULL UNIQUE,
+  email TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  cycle TEXT NOT NULL DEFAULT 'monthly',
+  amount_cents INT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'pending',
+  payment_id TEXT,
+  business_id TEXT REFERENCES businesses(id) ON DELETE SET NULL,
+  paid_at TIMESTAMPTZ,
+  claimed_at TIMESTAMPTZ,
+  created_at ${TS}
+);
+ALTER TABLE payments ADD COLUMN plan_order_id TEXT
+`,
+  },
 ];

@@ -1,8 +1,9 @@
 import { tx, type Queryable } from "@/lib/db";
-import { trialEnd } from "@/lib/billing";
+import { periodEnd, trialEnd } from "@/lib/billing";
+import { nextNumber } from "@/lib/booking";
 import { DEFAULT_HOURS } from "@/lib/booking";
 import { INDUSTRIES, type IndustryId, industryId, isIndustry } from "@/lib/industries";
-import { slugify } from "@/lib/util";
+import { myNow, slugify } from "@/lib/util";
 
 export const CATEGORIES = {
   sports: { label: "Sports venue", unit: "Court", kind: "court", slot: 60, image: "/images/venues/futsal.jpg" },
@@ -60,17 +61,44 @@ export async function createOutlet(db: Queryable, businessId: string, o: { name:
  */
 export async function createBusiness(
   user: { id: string; name: string; email: string },
-  input: { name: string; category?: Category; industry?: string; area?: string; address?: string; phone?: string; units?: number; plan?: string; mode?: "trial" | "buy"; cycle?: string }
+  input: { name: string; category?: Category; industry?: string; area?: string; address?: string; phone?: string; units?: number; plan?: string; mode?: "trial" | "buy"; cycle?: string; orderToken?: string }
 ) {
   return tx(async (db) => {
-    const plan = ["starter", "pro", "multi"].includes(input.plan ?? "") ? input.plan : "starter";
+    // A package paid for before sign-up: the order decides the package, and is used once.
+    let order: any = null;
+    if (input.orderToken) {
+      order = (await db.query<any>("SELECT * FROM plan_orders WHERE token = $1 AND status = 'paid' FOR UPDATE", [input.orderToken]))[0];
+      if (!order) throw new OrderGone();
+    }
+    const want = order ? order.plan : input.plan;
+    const plan = ["starter", "pro", "multi"].includes(want ?? "") ? want : "starter";
     const buy = input.mode === "buy";
-    const cycle = input.cycle === "yearly" && plan !== "multi" ? "yearly" : "monthly";
-    const business = (
-      await db.query<any>("INSERT INTO businesses (name, owner_user_id, plan, status, trial_ends_at, billing_cycle) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *", [input.name.trim(), user.id, plan, buy ? "unpaid" : "trial", buy ? null : trialEnd(), cycle])
+    const cycle = (order ? order.cycle : input.cycle) === "yearly" && plan !== "multi" ? "yearly" : "monthly";
+    let business = (
+      await db.query<any>("INSERT INTO businesses (name, owner_user_id, plan, status, trial_ends_at, billing_cycle) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *", [input.name.trim(), user.id, plan, order ? "active" : buy ? "unpaid" : "trial", order || buy ? null : trialEnd(), cycle])
     )[0];
     await db.query("INSERT INTO members (business_id, user_id, name, email, role) VALUES ($1,$2,$3,$4,'owner')", [business.id, user.id, user.name || "Owner", user.email]);
     const outlet = await createOutlet(db, business.id, { ...input, name: input.name });
-    return { business, outlet };
+    let invoice: any = null;
+    if (order) {
+      // The paid period starts the day the business is created, so none of it is lost between paying and signing up.
+      const today = myNow().date;
+      const end = periodEnd(today, cycle);
+      const seq = await nextNumber(db, "subinv");
+      invoice = (
+        await db.query<any>(
+          `INSERT INTO sub_invoices (number, business_id, period_start, period_end, plan, plan_cents, total_cents, status, due_date, paid_at)
+           VALUES ($1,$2,$3,$4,$5,$6,$6,'paid',$3,now()) RETURNING *`,
+          [`BKL-${today.slice(0, 7).replace("-", "")}-${String(seq).padStart(5, "0")}`, business.id, today, end, plan, order.amount_cents]
+        )
+      )[0];
+      await db.query("UPDATE payments SET business_id = $2, sub_invoice_id = $3, purpose = 'subscription' WHERE id = $1", [order.payment_id, business.id, invoice.id]);
+      await db.query("UPDATE plan_orders SET status = 'claimed', business_id = $2, claimed_at = now() WHERE id = $1", [order.id, business.id]);
+      business = (await db.query<any>("UPDATE businesses SET current_period_end = $2 WHERE id = $1 RETURNING *", [business.id, new Date(`${end}T16:00:00Z`)]))[0];
+    }
+    return { business, outlet, invoice };
   });
 }
+
+/** The paid order is missing, not yet paid, or already used for another business. */
+export class OrderGone extends Error {}

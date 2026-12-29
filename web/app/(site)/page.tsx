@@ -106,8 +106,8 @@ export default async function V2Home() {
   const qr = await QRCode.toString("https://www.bookitlah.my/explore", { type: "svg", margin: 0, color: { dark: "#09090b", light: "#ffffff" } });
 
   const plans: PlanCard[] = [
-    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: "One small outlet with up to 5 staff.", points: ["Online booking page", "Counter POS and inventory", "QR check-in and invoices", "Up to 5 staff accounts"], href: "/auth/register?as=business&plan=starter", cta: "Buy now", featured: false },
-    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: "One busy outlet that wants automation.", points: ["Everything in Starter", "Unlimited staff accounts", "Peak pricing and staff commissions", "AI Assistant", "WhatsApp bot and reminders"].map(soon), href: "/auth/register?as=business&plan=pro", cta: "Buy now", featured: true },
+    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: "One small outlet with up to 5 staff.", points: ["Online booking page", "Counter POS and inventory", "QR check-in and invoices", "Up to 5 staff accounts"], href: "/buy?plan=starter", cta: "Buy now", featured: false },
+    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: "One busy outlet that wants automation.", points: ["Everything in Starter", "Unlimited staff accounts", "Peak pricing and staff commissions", "AI Assistant", "WhatsApp bot and reminders"].map(soon), href: "/buy?plan=pro", cta: "Buy now", featured: true },
     { id: "multi", name: PLANS.multi.name, monthly: "From RM299", yearly: null, blurb: "Two or more outlets, seen together.", points: ["Everything in Pro, at every branch", "2 outlets included", "Multi-outlet analytics", "Dedicated onboarding manager"], href: "/contact", cta: "Get a quote", featured: false },
   ];
 
@@ -120,7 +120,7 @@ export default async function V2Home() {
             <div className="min-w-0 pb-2 text-center lg:pb-24 lg:text-left">
               <Link href="/launch" className="v2-glass inline-flex min-h-9 items-center gap-2 rounded-full py-1 pl-1.5 pr-3.5 text-xs font-bold sm:text-sm">
                 <span className="rounded-full bg-blue-600 px-2.5 py-1 text-[11px] font-extrabold leading-none text-white">First 60 venues</span>
-                Pro free for 12 months
+                Get Now
                 <svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 3 5 5-5 5" /></svg>
               </Link>
               <h1 className="mt-6 text-balance text-[2.6rem] font-extrabold leading-[1.02] tracking-[-0.035em] sm:text-6xl lg:text-[4.4rem]">
@@ -130,7 +130,7 @@ export default async function V2Home() {
                 BookItLah gives your venue a booking page with live times, online payment and a counter POS. Customers book themselves, and nobody gets the same slot twice.
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
-                <Link href="/auth/register?as=business" className="v2-btn">Buy now</Link>
+                <Link href="/buy" className="v2-btn">Buy now</Link>
                 <Link href="/explore" className="v2-btn-white shadow-[0_0_0_1px_rgb(9_9_11/0.08)]">Book a slot</Link>
               </div>
               <dl className="mx-auto mt-10 grid max-w-md grid-cols-3 gap-3 text-left lg:mx-0">
@@ -358,7 +358,7 @@ export default async function V2Home() {
             <h2 className="max-w-2xl text-balance text-[2.2rem] font-extrabold leading-[1.05] tracking-tight text-white sm:text-6xl">Stop managing bookings on WhatsApp.</h2>
             <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-zinc-300 sm:text-lg">No setup fee. Pay monthly or yearly, and your data stays yours if you leave.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/auth/register?as=business" className="v2-btn">Buy now</Link>
+              <Link href="/buy" className="v2-btn">Buy now</Link>
               <a href="https://wa.me/60125109716" target="_blank" rel="noopener noreferrer" className="v2-btn-white">Talk to us on WhatsApp</a>
             </div>
           </div>
