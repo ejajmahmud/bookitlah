@@ -22,7 +22,7 @@ export default async function V2Layout({ children }: { children: React.ReactNode
           <NavLinks />
           <div className="flex items-center gap-1.5">
             <Link href={account.href} className="hidden rounded-full px-4 py-2 text-sm font-semibold text-zinc-700 hover:bg-black/5 sm:inline-flex dark:text-zinc-300 dark:hover:bg-white/10">{account.label}</Link>
-            <Link href="/auth/register?as=business" className="v2-btn !min-h-10 !px-4 !text-sm sm:!min-h-11 sm:!px-5">Start free trial</Link>
+            <Link href="/auth/register?as=business" className="v2-btn !min-h-10 !px-4 !text-sm sm:!min-h-11 sm:!px-5">Buy now</Link>
           </div>
         </nav>
       </header>
@@ -52,7 +52,7 @@ export default async function V2Layout({ children }: { children: React.ReactNode
               <li><Link href="/business" className="hover:text-blue-600">What you get</Link></li>
               <li><Link href="/pricing" className="hover:text-blue-600">Packages and pricing</Link></li>
               <li><Link href="/launch" className="hover:text-blue-600">Founding venue offer</Link></li>
-              <li><Link href="/auth/register?as=business" className="hover:text-blue-600">Start free trial</Link></li>
+              <li><Link href="/auth/register?as=business" className="hover:text-blue-600">Buy now</Link></li>
             </ul>
           </div>
           <div className="text-sm">

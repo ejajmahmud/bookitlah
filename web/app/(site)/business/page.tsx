@@ -1,7 +1,7 @@
 import { CalendarMock, ClosingMock, ComparisonGraphic, PosMock, RevenueInfographic, TicketMock } from "@/components/illustrations";
 import { Reveal } from "@/components/reveal";
 import { soon } from "@/lib/live";
-import { PLANS, TRIAL_DAYS } from "@/lib/plans";
+import { PLANS } from "@/lib/plans";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Check, Closing, h1, h2, h3, lead, wrap } from "../kit";
@@ -63,10 +63,10 @@ const JOBS: { title: string; text: string; items: Item[] }[] = [
 ];
 
 export default function Business() {
-  const trial = `Start ${TRIAL_DAYS}-day free trial`;
+  const trial = "Buy now";
   const plans: PlanCard[] = [
-    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: "One small outlet with up to 5 staff.", points: ["Booking page, live slots and calendar", "Counter POS and inventory", "QR check-in and invoices by email", "Up to 5 staff accounts"], href: "/auth/register?as=business", cta: trial, featured: false },
-    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: "One busy outlet that wants automation.", points: ["Everything in Starter", "WhatsApp bot, reminders and Boss on WhatsApp", "Peak pricing and staff commissions", "AI Assistant, unlimited staff accounts"].map(soon), href: "/auth/register?as=business", cta: trial, featured: true },
+    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: "One small outlet with up to 5 staff.", points: ["Booking page, live slots and calendar", "Counter POS and inventory", "QR check-in and invoices by email", "Up to 5 staff accounts"], href: "/auth/register?as=business&plan=starter", cta: trial, featured: false },
+    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: "One busy outlet that wants automation.", points: ["Everything in Starter", "WhatsApp bot, reminders and Boss on WhatsApp", "Peak pricing and staff commissions", "AI Assistant, unlimited staff accounts"].map(soon), href: "/auth/register?as=business&plan=pro", cta: trial, featured: true },
     { id: "multi", name: PLANS.multi.name, monthly: "From RM299", yearly: null, blurb: "Two or more outlets, seen together.", points: ["Everything in Pro, at every branch", "2 outlets included", "Multi-outlet analytics", "Dedicated onboarding manager"], href: "/contact", cta: "Get a quote", featured: false },
   ];
   return (
@@ -78,9 +78,9 @@ export default function Business() {
             <div className="min-w-0">
               <p className="v2-tag">For venues</p>
               <h1 className={`${h1} mt-5`}>Bookings, counter sales and staff in one system.</h1>
-              <p className={`${lead} mt-5 max-w-xl`}>Built in Kuala Lumpur by Zylax Technologies for sports venues, barbershops, gaming centres and salons. From RM79 a month, with a {TRIAL_DAYS}-day free trial and no setup fee.</p>
+              <p className={`${lead} mt-5 max-w-xl`}>Built in Kuala Lumpur by Zylax Technologies for sports venues, barbershops, gaming centres and salons. From RM79 a month, with no setup fee.</p>
               <div className="mt-8 flex flex-wrap gap-3">
-                <Link href="/auth/register?as=business" className="v2-btn">Start free trial</Link>
+                <Link href="/auth/register?as=business" className="v2-btn">Buy now</Link>
                 <Link href="/launch" className="v2-btn-white shadow-[0_0_0_1px_rgb(9_9_11/0.08)]">Founding venue offer</Link>
               </div>
             </div>
@@ -187,14 +187,14 @@ export default function Business() {
       <section className={`${wrap} pt-16 sm:pt-24`}>
         <Reveal className="flex flex-col items-center text-center">
           <h2 className={h2}>What is included in each package</h2>
-          <p className={`${lead} mt-4 max-w-2xl`}>Every package has a {TRIAL_DAYS}-day free trial and no setup fee. Commission is 2% of bookings paid online, capped at RM100 per outlet a month.</p>
+          <p className={`${lead} mt-4 max-w-2xl`}>No package has a setup fee. Commission is 2% of bookings paid online, capped at RM100 per outlet a month.</p>
         </Reveal>
         <div className="flex flex-col items-center"><PlanSwitch plans={plans} /></div>
         <p className="mt-6 text-center"><Link href="/pricing" className="v2-link text-sm">Compare every feature</Link></p>
       </section>
 
       <Closing title="Set up in an afternoon" text="Tell us your outlets, services or courts, opening hours and prices. We help you set up your booking page and staff accounts. WhatsApp support, 9am to 9pm, Malaysia time." img="/images/venues/gaming-2.jpg">
-        <Link href="/auth/register?as=business" className="v2-btn">Start free trial</Link>
+        <Link href="/auth/register?as=business" className="v2-btn">Buy now</Link>
         <Link href="/contact" className="v2-btn-white">Talk to us</Link>
       </Closing>
     </main>

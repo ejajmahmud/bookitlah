@@ -96,7 +96,7 @@ test("WhatsApp: Starter venues are not bookable by chat, and the owner can block
   const pro = await setup("boss");
   await q("UPDATE businesses SET wa_owner_phone = '60135550003' WHERE id = $1", [pro.business.id]);
   assert.match((await handleInbound("60135550003", "brief"))!, /today so far/);
-  assert.match((await handleInbound("60135550003", "BLOCK Chair 1 12:00-13:00 tomorrow"))!, /is blocked/);
+  assert.match((await handleInbound("60135550003", "BLOCK Barber 1 12:00-13:00 tomorrow"))!, /is blocked/);
   assert.equal((await q("SELECT 1 FROM closures WHERE outlet_id = $1", [pro.outlet.id])).length, 1);
 });
 

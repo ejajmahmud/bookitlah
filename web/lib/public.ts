@@ -3,7 +3,7 @@ import { q, q1 } from "@/lib/db";
 /** Only published outlets of businesses that are on trial or paid up are shown and bookable. */
 export const LIVE = "o.published AND (b.status IN ('active','past_due') OR (b.status = 'trial' AND b.trial_ends_at > now())) AND (b.plan <> 'launch' OR o.gateway_active)";
 
-const CARD = `o.id, o.slug, o.name, o.category, o.area, o.address, o.cover_image, o.description, o.gateway_active,
+const CARD = `o.id, o.slug, o.name, o.category, o.industry, o.area, o.address, o.cover_image, o.description, o.gateway_active,
   (SELECT MIN(price_cents) FROM services s WHERE s.outlet_id = o.id AND s.active) AS from_cents,
   (SELECT ROUND(AVG(rating)::numeric, 1)::float FROM reviews r WHERE r.outlet_id = o.id) AS rating,
   (SELECT COUNT(*)::int FROM reviews r WHERE r.outlet_id = o.id) AS review_count`;

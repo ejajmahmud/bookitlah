@@ -1,3 +1,4 @@
+import { industryOf, RESOURCE_KINDS } from "@/lib/industries";
 import { Submit } from "@/components/client";
 import { Card, Field, Notice, PageHeader, TableWrap } from "@/components/ui";
 import { q } from "@/lib/db";
@@ -10,7 +11,7 @@ import { archiveAction, removeWalkinWindowAction, saveAddonAction, saveHoursActi
 export const metadata = { title: "Services and courts" };
 
 const DAYS = [[1, "Monday"], [2, "Tuesday"], [3, "Wednesday"], [4, "Thursday"], [5, "Friday"], [6, "Saturday"], [0, "Sunday"]] as const;
-const KINDS = [["court", "Court"], ["chair", "Chair"], ["station", "Station"], ["room", "Room"], ["staff", "Staff member"]] as const;
+const KINDS = RESOURCE_KINDS;
 
 function Remove({ table, id, name }: { table: string; id: string; name: string }) {
   return (
@@ -21,6 +22,7 @@ function Remove({ table, id, name }: { table: string; id: string; name: string }
 export default async function Services({ searchParams }: { searchParams: Search }) {
   const p = await sp(searchParams);
   const ctx = await portalCtx({ minRole: "manager" });
+  const ind = industryOf(ctx.outlet);
   const [services, resources, addons] = await Promise.all([
     q<any>("SELECT * FROM services WHERE outlet_id = $1 AND active ORDER BY sort, name", [ctx.outlet.id]),
     q<any>("SELECT * FROM resources WHERE outlet_id = $1 AND active ORDER BY sort, name", [ctx.outlet.id]),
@@ -32,7 +34,7 @@ export default async function Services({ searchParams }: { searchParams: Search 
   const hours = (ctx.outlet.open_hours ?? {}) as Record<string, [number, number][]>;
   return (
     <>
-      <PageHeader title="Services and courts" sub="What customers can book, where, and when you are open." />
+      <PageHeader title={`Services and ${ind.units.toLowerCase()}`} sub={`What ${ind.customers.toLowerCase()} can book, where, and when you are open.`} />
       <Notice ok={p.ok} err={p.err} />
       <div className="grid gap-5 xl:grid-cols-2">
         <Card title="Services" sub="Each service has a length and a base price.">
@@ -41,10 +43,10 @@ export default async function Services({ searchParams }: { searchParams: Search 
           </tbody></table></TableWrap>
           <form action={saveServiceAction} className="mt-4 grid gap-3 border-t border-zinc-200 pt-4 sm:grid-cols-4 dark:border-zinc-800" key={es?.id ?? "new-s"}>
             {es ? <input type="hidden" name="id" value={es.id} /> : null}
-            <Field label={es ? "Edit service" : "New service"} className="sm:col-span-2"><input name="name" required className="bk-input" defaultValue={es?.name ?? ""} placeholder="Court hire, 1 hour" /></Field>
+            <Field label={es ? "Edit service" : "New service"} className="sm:col-span-2"><input name="name" required className="bk-input" defaultValue={es?.name ?? ""} placeholder={ind.starter[0]?.name ?? "Service name"} /></Field>
             <Field label="Minutes"><input name="duration" type="number" min={15} step={15} required className="bk-input" defaultValue={es?.duration_min ?? 60} /></Field>
             <Field label="Price (RM)"><input name="price" inputMode="decimal" required className="bk-input" defaultValue={es ? (es.price_cents / 100).toFixed(2) : ""} /></Field>
-            <Field label="Can be booked on" className="sm:col-span-2"><select name="kind" className="bk-input" defaultValue={es?.resource_kind ?? ""}><option value="">Any court, chair or station</option>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}s only</option>)}</select></Field>
+            <Field label="Can be booked on" className="sm:col-span-2"><select name="kind" className="bk-input" defaultValue={es?.resource_kind ?? ""}><option value="">Any {ind.unit.toLowerCase()}</option>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}s only</option>)}</select></Field>
             <Field label="Order"><input name="sort" type="number" className="bk-input" defaultValue={es?.sort ?? services.length} /></Field>
             <Field label="Friday to Sunday price (RM)" hint="Leave empty to charge the same every day."><input name="weekend_price" inputMode="decimal" className="bk-input" defaultValue={es?.weekend_price_cents != null ? (es.weekend_price_cents / 100).toFixed(2) : ""} /></Field>
             <label className="flex items-center gap-2 self-end pb-2.5 text-sm font-semibold"><input type="checkbox" name="per_person" defaultChecked={es?.per_person ?? false} /> Price is per person</label>
@@ -54,14 +56,14 @@ export default async function Services({ searchParams }: { searchParams: Search 
             <div className="flex items-end gap-2"><Submit>Save</Submit>{es ? <Link href="/portal/services" className="bk-btn-ghost">Cancel</Link> : null}</div>
           </form>
         </Card>
-        <Card title="Courts, chairs and stations" sub="Each one can hold one booking at a time.">
+        <Card title={ind.units} sub="Each one can hold one booking at a time.">
           <TableWrap><table className="bk-table"><thead><tr><th>Name</th><th>Type</th><th>Online booking</th><th><span className="sr-only">Actions</span></th></tr></thead><tbody>
             {resources.map((r) => <tr key={r.id}><td className="font-semibold">{r.name}</td><td className="capitalize">{r.kind}</td><td>{r.online === false ? "Walk-in only" : "Yes"}</td><td><div className="flex justify-end gap-2"><Link className="bk-link text-xs" href={`/portal/services?resource=${r.id}`}>Edit</Link><Remove table="resources" id={r.id} name={r.name} /></div></td></tr>)}
           </tbody></table></TableWrap>
           <form action={saveResourceAction} className="mt-4 grid gap-3 border-t border-zinc-200 pt-4 sm:grid-cols-4 dark:border-zinc-800" key={er?.id ?? "new-r"}>
             {er ? <input type="hidden" name="id" value={er.id} /> : null}
-            <Field label={er ? "Edit" : "Add one"} className="sm:col-span-2"><input name="name" required className="bk-input" defaultValue={er?.name ?? ""} placeholder="Court 3" /></Field>
-            <Field label="Type"><select name="kind" className="bk-input" defaultValue={er?.kind ?? resources[0]?.kind ?? "court"}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
+            <Field label={er ? "Edit" : "Add one"} className="sm:col-span-2"><input name="name" required className="bk-input" defaultValue={er?.name ?? ""} placeholder={`${ind.unit} ${resources.length + 1}`} /></Field>
+            <Field label="Type"><select name="kind" className="bk-input" defaultValue={er?.kind ?? resources[0]?.kind ?? ind.kind}>{KINDS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
             <Field label="Order"><input name="sort" type="number" className="bk-input" defaultValue={er?.sort ?? resources.length + 1} /></Field>
             <Field label="Online booking" hint="Walk-in only hides it from customers booking online. Staff can still book it at the counter." className="sm:col-span-4"><select name="online" className="bk-input" defaultValue={er?.online === false ? "0" : "1"}><option value="1">Customers can book it online</option><option value="0">Walk-in only</option></select></Field>
             <div className="flex gap-2 sm:col-span-4"><Submit>Save</Submit>{er ? <Link href="/portal/services" className="bk-btn-ghost">Cancel</Link> : null}</div>
@@ -72,7 +74,7 @@ export default async function Services({ searchParams }: { searchParams: Search 
             <ul className="mb-4 space-y-2 text-sm">
               {windows.map((w) => (
                 <li key={w.id} className="flex items-center justify-between gap-3">
-                  <span>{resources.find((r) => r.id === w.resource_id)?.name ?? "All courts, chairs and stations"}: {fmtTime(w.start_min)} to {fmtTime(w.end_min)} <span className="bk-muted">· {DAYS.filter(([d]) => (w.days as number[]).includes(d)).map(([, l]) => l.slice(0, 3)).join(", ")}</span></span>
+                  <span>{resources.find((r) => r.id === w.resource_id)?.name ?? `All ${ind.units.toLowerCase()}`}: {fmtTime(w.start_min)} to {fmtTime(w.end_min)} <span className="bk-muted">· {DAYS.filter(([d]) => (w.days as number[]).includes(d)).map(([, l]) => l.slice(0, 3)).join(", ")}</span></span>
                   <form action={removeWalkinWindowAction}><input type="hidden" name="id" value={w.id} /><Submit className="bk-btn-danger">Remove</Submit></form>
                 </li>
               ))}

@@ -12,7 +12,7 @@ export default function Terms() {
         <li>Give accurate contact details so tickets, invoices and reminders reach you.</li>
       </ul></section>
       <section><h2>For venues</h2><ul>
-        <li>Packages, prices and limits are as published on the pricing page. A new business starts with a 14-day free trial, with no setup fee, and may cancel anytime.</li>
+        <li>Packages, prices and limits are as published on the pricing page. A new business pays for its first month or year when it signs up, with no setup fee, and may cancel anytime. A 14-day trial with no payment is available on request.</li>
         <li>Subscriptions are billed in advance, monthly or yearly. Yearly billing on Starter or Pro costs the same as 10 months.</li>
         <li>We charge 2% of each booking a customer pays for online, capped at RM100 per outlet each month. Walk-ins, cash and counter sales carry no commission. Payment gateway charges are separate and are between you and the gateway.</li>
         <li>If an invoice is unpaid 7 days after it is due, the account is suspended until it is settled. Your data is kept.</li>

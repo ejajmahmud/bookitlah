@@ -209,6 +209,8 @@ export interface NewBooking {
   promoCode?: string;
   /** Staff booking an event may go further ahead than the normal booking window. */
   maxAdvanceDays?: number;
+  /** A charge worked out by the server, such as the fee for a rented item. Never taken from a form. */
+  extra?: { name: string; cents: number } | null;
 }
 
 function isUniqueViolation(err: unknown) {
@@ -260,12 +262,19 @@ export async function createBooking(input: NewBooking) {
       const rules = hasFeature(business, "peak_pricing")
         ? await db.query<any>("SELECT * FROM price_rules WHERE outlet_id = $1 AND active ORDER BY start_min", [outlet.id])
         : [];
-      const pax = service.per_person ? Math.min(service.max_pax, Math.max(service.min_pax, Math.floor(Number(input.pax) || service.min_pax))) : 1;
-      let price = priceAt(service, rules, date, startMin).cents * pax;
+      // A group size applies when the price is per person, or when the service lets a few people share one slot.
+      const grouped = service.per_person || service.max_pax > 1;
+      const pax = grouped ? Math.min(service.max_pax, Math.max(service.min_pax, Math.floor(Number(input.pax) || service.min_pax))) : 1;
+      let price = priceAt(service, rules, date, startMin).cents * (service.per_person ? pax : 1);
       const addons = input.addonIds?.length
         ? await db.query<any>("SELECT id, name, price_cents FROM addons WHERE outlet_id = $1 AND active AND id = ANY($2)", [outlet.id, input.addonIds])
         : [];
       price += addons.reduce((s, a) => s + a.price_cents, 0);
+      const extra = input.extra && input.extra.cents > 0 ? { name: input.extra.name.slice(0, 120), price_cents: Math.floor(input.extra.cents) } : null;
+      if (extra) {
+        price += extra.price_cents;
+        addons.push(extra);
+      }
       if (input.priceCentsOverride != null && input.source === "counter") price = Math.max(0, input.priceCentsOverride);
 
       if (business.plan === "launch" && input.source !== "counter" && !outlet.gateway_active) throw new BookingError("INVALID");
@@ -303,7 +312,7 @@ export async function createBooking(input: NewBooking) {
               service.id,
               customer.id,
               input.memberId ?? null,
-              service.per_person ? `${service.name}, ${pax} pax` : service.name,
+              service.per_person || pax > 1 ? `${service.name}, ${pax} pax` : service.name,
               date,
               startMin,
               endMin,

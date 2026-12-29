@@ -73,6 +73,7 @@ const STATUS_TONE: Record<string, string> = {
   pending: "amber",
   trial: "amber",
   past_due: "amber",
+  unpaid: "amber",
   due: "amber",
   refund_due: "amber",
   cancelled: "zinc",
@@ -123,7 +124,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 }
 
 export function TableWrap({ children }: { children: ReactNode }) {
-  return <div className="-mx-2 overflow-x-auto px-2">{children}</div>;
+  return <div className="relative -mx-2 overflow-x-auto px-2">{children}</div>;
 }
 
 /** Horizontal bar list, used for simple charts without a charting library. */

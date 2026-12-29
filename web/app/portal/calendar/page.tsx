@@ -1,3 +1,4 @@
+import { industryOf } from "@/lib/industries";
 import { Submit } from "@/components/client";
 import { Card, Field, Notice, PageHeader } from "@/components/ui";
 import { GRID, intervalsFor } from "@/lib/booking";
@@ -52,9 +53,9 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
       <Notice ok={p.ok} err={p.err} />
       <Card>
         {!hours.length ? (
-          <p className="bk-muted text-sm">The outlet is closed on this day. Change opening hours in Services and courts.</p>
+          <p className="bk-muted text-sm">The outlet is closed on this day. Change opening hours in Services.</p>
         ) : !resources.length ? (
-          <p className="bk-muted text-sm">Add a court, chair or station first, in Services and courts.</p>
+          <p className="bk-muted text-sm">Add something to book first, in Services.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] border-separate border-spacing-1 text-xs">
@@ -82,7 +83,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Sea
           <Card title="Block a time" sub="For maintenance, private events or breaks. Blocked time cannot be booked.">
             <form action={closureAction} className="grid gap-3 sm:grid-cols-2">
               <input type="hidden" name="date" value={date} />
-              <Field label="Court, chair or station"><select name="resource" className="bk-input">{resources.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
+              <Field label={industryOf(ctx.outlet).unit}><select name="resource" className="bk-input">{resources.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
               <Field label="Reason"><input name="reason" className="bk-input" maxLength={120} placeholder="Maintenance" /></Field>
               <Field label="From"><input name="from" type="time" step={900} required className="bk-input" /></Field>
               <Field label="To"><input name="to" type="time" step={900} required className="bk-input" /></Field>

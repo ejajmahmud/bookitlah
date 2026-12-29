@@ -7,16 +7,20 @@ export interface NavItem {
   group: string;
   minRole?: Role;
   feature?: Feature;
+  /** Shown only to industries that use it. */
+  only?: "events" | "rental";
 }
 
 export const NAV: NavItem[] = [
   { group: "Today", href: "/portal", label: "Overview" },
   { group: "Today", href: "/portal/calendar", label: "Calendar" },
   { group: "Today", href: "/portal/bookings", label: "Bookings" },
-  { group: "Today", href: "/portal/events", label: "Events and groups", minRole: "manager" },
+  { group: "Today", href: "/portal/events", label: "Events and groups", minRole: "manager", only: "events" },
+  { group: "Today", href: "/portal/rentals", label: "Rentals", only: "rental" },
   { group: "Today", href: "/portal/checkin", label: "QR check-in" },
   { group: "Today", href: "/portal/pos", label: "Counter POS" },
   { group: "Manage", href: "/portal/customers", label: "Customers" },
+  { group: "Manage", href: "/portal/dresses", label: "Dresses", minRole: "manager", only: "rental" },
   { group: "Manage", href: "/portal/inventory", label: "Inventory", minRole: "manager" },
   { group: "Manage", href: "/portal/services", label: "Services and courts", minRole: "manager" },
   { group: "Manage", href: "/portal/staff", label: "Staff", minRole: "manager" },

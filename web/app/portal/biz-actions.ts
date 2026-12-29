@@ -9,7 +9,8 @@ import { back, bool, int, str } from "@/lib/form";
 import { safeWebhookUrl } from "@/lib/events";
 import { sendCampaign } from "@/lib/messages";
 import { startSubscriptionPayment, testKeys } from "@/lib/payments";
-import { createOutlet, CATEGORIES, type Category } from "@/lib/onboarding";
+import { isIndustry } from "@/lib/industries";
+import { createOutlet } from "@/lib/onboarding";
 import { outletLimit, type PlanId } from "@/lib/plans";
 import { audit, portalCtx } from "@/lib/session";
 import { myNow, normPhone, parseHhmm, randomToken, seal, sha256, toCents } from "@/lib/util";
@@ -110,9 +111,9 @@ export async function addOutletAction(fd: FormData) {
   const count = (await q1<any>("SELECT COUNT(*)::int AS c FROM outlets WHERE business_id = $1", [ctx.business.id]))!.c;
   if (count >= outletLimit(ctx.business)) back(here, { err: ctx.business.plan === "multi" ? "Your package covers the outlets you have now. Contact us to add more to your quote." : "Your package covers one outlet. Move to Multi-branch to add another." });
   const name = str(fd, "name", 80);
-  const category = str(fd, "category") as Category;
-  if (name.length < 2 || !(category in CATEGORIES)) back(here, { err: "Enter the outlet name and type." });
-  const outlet = await tx((db) => createOutlet(db, ctx.business.id, { name, category, area: str(fd, "area", 60), address: str(fd, "address", 200), phone: str(fd, "phone", 30), units: int(fd, "units", 2) }));
+  const industry = str(fd, "industry", 30);
+  if (name.length < 2 || !isIndustry(industry)) back(here, { err: "Enter the outlet name and choose its industry." });
+  const outlet = await tx((db) => createOutlet(db, ctx.business.id, { name, industry, area: str(fd, "area", 60), address: str(fd, "address", 200), phone: str(fd, "phone", 30), units: int(fd, "units", 2) }));
   await audit(ctx, "outlet.created", name);
   (await cookies()).set("bkl_outlet", outlet.id, { path: "/", maxAge: 31536000, sameSite: "lax", httpOnly: true });
   back("/portal/settings", { ok: `${name} created. Check its details, then publish it.` });
@@ -199,7 +200,7 @@ export async function uploadPhotoAction(fd: FormData) {
 
 /** Uploaded images that no outlet points at any more. */
 async function dropUnusedFiles(businessId: string) {
-  await q("DELETE FROM files f WHERE f.business_id = $1 AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.business_id = $1 AND (o.cover_image = '/api/files/' || f.id OR o.duitnow_qr = '/api/files/' || f.id))", [businessId]);
+  await q("DELETE FROM files f WHERE f.business_id = $1 AND NOT EXISTS (SELECT 1 FROM outlets o WHERE o.business_id = $1 AND (o.cover_image = '/api/files/' || f.id OR o.duitnow_qr = '/api/files/' || f.id)) AND NOT EXISTS (SELECT 1 FROM rental_items ri JOIN outlets ro ON ro.id = ri.outlet_id WHERE ro.business_id = $1 AND ri.image = '/api/files/' || f.id)", [businessId]);
 }
 
 /** The venue's own DuitNow QR, shown on the counter screen for the customer to scan. */

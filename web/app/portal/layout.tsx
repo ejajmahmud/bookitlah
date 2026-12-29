@@ -1,3 +1,4 @@
+import { industryOf } from "@/lib/industries";
 import { AutoSelect, Dropdown, ThemeToggle } from "@/components/client";
 import { Badge, Logo } from "@/components/ui";
 import { unreadCount } from "@/lib/notifications";
@@ -15,7 +16,10 @@ export const dynamic = "force-dynamic";
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const ctx = await portalCtx({ allowSuspended: true });
   const b = ctx.business;
-  const items = NAV.filter((n) => !n.minRole || atLeast(ctx, n.minRole)).map((n) => ({ href: n.href, label: n.label, group: n.group, locked: Boolean(n.feature && !hasFeature(b, n.feature)) }));
+  // The menu speaks the language of the outlet's industry, and leaves out what that industry does not use.
+  const ind = industryOf(ctx.outlet);
+  const word: Record<string, string> = { "/portal/bookings": ind.bookings, "/portal/customers": ind.customers, "/portal/services": `Services and ${ind.units.toLowerCase()}` };
+  const items = NAV.filter((n) => (!n.minRole || atLeast(ctx, n.minRole)) && (!n.only || (n.only === "events" ? Boolean((ind as any).events) : Boolean((ind as any).rental)))).map((n) => ({ href: n.href, label: word[n.href] ?? n.label, group: n.group, locked: Boolean(n.feature && !hasFeature(b, n.feature)) }));
   const left = trialDaysLeft(b);
   const unread = await unreadCount(b.id, ctx.outlets.map((o) => o.id)).catch(() => 0);
   return (

@@ -9,7 +9,7 @@ import { Check, Chevron, Closing, Faq, h1, h2, h3, lead, wrap } from "../kit";
 import { type PlanCard, PlanSwitch } from "../widgets";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Packages and pricing", description: "Three packages, sized to your business. Starter RM79, Pro RM149, Multi-branch from RM299 a month. 14-day free trial." };
+export const metadata = { title: "Packages and pricing", description: "Three packages, sized to your business. Starter RM79, Pro RM149, Multi-branch from RM299 a month. No setup fee." };
 
 const Y = "yes";
 const N = "Not included";
@@ -36,7 +36,7 @@ const ROWS: [string, string, string, string][] = [
 ];
 
 const FAQ: [string, ReactNode][] = [
-  ["How does the free trial work?", <>Every package starts with a {TRIAL_DAYS}-day free trial. There is no setup fee. You can set up your venue, take real bookings and decide before the trial ends.</>],
+  ["Can I try it before I buy?", <>Yes. A {TRIAL_DAYS}-day trial is available with no payment. You can set up your business, take real bookings and decide before it ends. <Link className="font-bold underline-offset-4 hover:underline" href="/auth/register?as=business&trial=1">Start a trial</Link>.</>],
   ["Can I cancel?", <>Yes. On Starter, Pro and Multi-branch you can cancel anytime from Billing in your portal. The founding venue offer is different: it is a fixed one-year agreement, explained on the <Link className="v2-link" href="/launch">founding offer page</Link>.</>],
   ["What does the commission apply to?", <>Only bookings that a customer pays for online. It is {COMMISSION_PCT}% of each one, and it stops at {rm(COMMISSION_CAP_CENTS).replace(".00", "")} per outlet each month. Walk-ins, cash and counter sales carry no commission.</>],
   ["Which payment gateway do you use?", <>Online payments by DuitNow QR and FPX go into your own HitPay account, so the money is yours from the start. Gateway charges are separate from our commission and are between you and the gateway. Online deposits switch on once the gateway is activated for your outlet.</>],
@@ -49,10 +49,10 @@ const FAQ: [string, ReactNode][] = [
 ];
 
 export default function Pricing() {
-  const trial = `Start ${TRIAL_DAYS}-day free trial`;
+  const trial = "Buy now";
   const plans: PlanCard[] = [
-    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: PLANS.starter.blurb, points: ["Online booking page", "Live slots and calendar", "Counter POS and inventory", "QR check-in", "Invoices by email", "Online payment by DuitNow QR and FPX", "Up to 5 staff accounts"], href: "/auth/register?as=business", cta: trial, featured: false },
-    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: PLANS.pro.blurb, points: ["Everything in Starter", "Unlimited staff accounts", "AI Assistant", "WhatsApp bot and reminders", "Boss on WhatsApp", "Peak and off-peak pricing", "Staff commissions"].map(soon), href: "/auth/register?as=business", cta: trial, featured: true },
+    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: PLANS.starter.blurb, points: ["Online booking page", "Live slots and calendar", "Counter POS and inventory", "QR check-in", "Invoices by email", "Online payment by DuitNow QR and FPX", "Up to 5 staff accounts"], href: "/auth/register?as=business&plan=starter", cta: trial, featured: false },
+    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: PLANS.pro.blurb, points: ["Everything in Starter", "Unlimited staff accounts", "AI Assistant", "WhatsApp bot and reminders", "Boss on WhatsApp", "Peak and off-peak pricing", "Staff commissions"].map(soon), href: "/auth/register?as=business&plan=pro", cta: trial, featured: true },
     { id: "multi", name: PLANS.multi.name, monthly: "From RM299", yearly: null, blurb: PLANS.multi.blurb, points: ["Everything in Pro, at every branch", "2 outlets included", "Multi-outlet analytics", "Dedicated onboarding manager", "API and webhooks, on quote"], href: "/contact", cta: "Get a quote", featured: false },
   ];
   return (
@@ -79,7 +79,7 @@ export default function Pricing() {
           <section className="v2-card p-6 sm:p-8">
             <h3 className={h3}>How billing works</h3>
             <ul className="mt-5 space-y-3 text-[0.95rem] leading-relaxed">
-              <li className="flex gap-2.5"><Check />Start with a {TRIAL_DAYS}-day free trial.</li>
+              <li className="flex gap-2.5"><Check />Pay monthly by invoice, and cancel anytime.</li>
               <li className="flex gap-2.5"><Check />There is no setup fee, and you can cancel anytime.</li>
               <li className="flex gap-2.5"><Check />Paying yearly on Starter or Pro costs the same as 10 months, so 2 months are free.</li>
             </ul>
@@ -160,8 +160,8 @@ export default function Pricing() {
         <Faq items={FAQ} />
       </section>
 
-      <Closing title={`Try it with your own venue for ${TRIAL_DAYS} days`} text="No setup fee. Cancel anytime." img="/images/venues/futsal.jpg">
-        <Link href="/auth/register?as=business" className="v2-btn">Start free trial</Link>
+      <Closing title="Get your business booking online today" text="No setup fee. Cancel anytime." img="/images/venues/futsal.jpg">
+        <Link href="/auth/register?as=business" className="v2-btn">Buy now</Link>
         <Link href="/contact" className="v2-btn-white">Talk to us</Link>
       </Closing>
     </main>

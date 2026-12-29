@@ -7,8 +7,10 @@ import { availability, depositFor, intervalsFor, MAX_ADVANCE_DAYS } from "@/lib/
 import { q, q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
 import { DAY_NAMES, getLang, tr } from "@/lib/i18n";
+import { industryOf } from "@/lib/industries";
 import { hasFeature } from "@/lib/plans";
 import { getVenue, mapsEmbed, mapsUrl } from "@/lib/public";
+import { itemsFor } from "@/lib/rentals";
 import { currentUser } from "@/lib/session";
 import { addDays, fmtDate, fmtTime, isDate, myNow, rm, weekdayOf } from "@/lib/util";
 import type { Metadata } from "next";
@@ -55,7 +57,13 @@ export default async function VenuePage({ params, searchParams }: Props) {
   const date = !counter && isDate(p.date) && p.date >= today && p.date <= addDays(today, MAX_ADVANCE_DAYS) ? p.date : today;
   const allSlots = service ? await availability(outlet, service, date, business) : [];
   // Barbershops and salons: the customer may ask for a named person, and then sees only that person's free times.
-  const people = service && (outlet.category === "barber" || outlet.category === "salon")
+  const ind = industryOf(outlet);
+  // A collection appointment is for one rented item, chosen here with the dates it will be out.
+  const collection = service?.kind === "collection";
+  const dresses = collection ? await itemsFor(outlet.id, date) : [];
+  const grouped = Boolean(service && (service.per_person || service.max_pax > 1));
+  const priced = services.filter((x) => x.price_cents > 0);
+  const people = service && (ind as { people?: boolean }).people
     ? (await q<any>("SELECT id, name, kind FROM resources WHERE outlet_id = $1 AND active ORDER BY sort, name", [outlet.id])).filter((r) => !service.resource_kind || r.kind === service.resource_kind)
     : [];
   const pickPerson = people.length > 1 && people.length <= 12;
@@ -91,7 +99,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
               {t("nav_explore")}
             </Link>
             <div className="mt-28 sm:mt-44">
-              <p className="v2-glass-dark inline-flex rounded-full px-3 py-1.5 text-xs font-bold">{t(`cat_${outlet.category}` as any)}</p>
+              <p className="v2-glass-dark inline-flex rounded-full px-3 py-1.5 text-xs font-bold">{outlet.industry ? ind.label : t(`cat_${outlet.category}` as any)}</p>
               <h1 className="mt-3 text-balance text-[2.2rem] font-extrabold leading-[1.05] tracking-[-0.03em] text-white sm:text-6xl">{outlet.name}</h1>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-zinc-200 sm:text-base">
                 {venue.rating ? <span className="mr-3 font-bold text-white">★ {venue.rating} ({venue.reviewCount} {t("reviews").toLowerCase()})</span> : null}
@@ -113,7 +121,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
           <dl className={`grid grid-cols-2 gap-3 ${perPerson.length ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
             <div className="v2-card !rounded-[22px] px-4 py-3.5">
               <dt className="v2-sub text-xs font-semibold">{t("from")}</dt>
-              <dd className="mt-0.5 text-lg font-extrabold tracking-tight">{rm(Math.min(...services.map((x) => x.price_cents)))}{perPerson.length ? <span className="v2-sub text-xs font-semibold"> {t("per_person")}</span> : null}</dd>
+              <dd className="mt-0.5 text-lg font-extrabold tracking-tight">{rm(priced.length ? Math.min(...priced.map((x) => x.price_cents)) : 0)}{perPerson.length ? <span className="v2-sub text-xs font-semibold"> {t("per_person")}</span> : null}</dd>
             </div>
             <div className="v2-card !rounded-[22px] px-4 py-3.5">
               <dt className="v2-sub text-xs font-semibold">{t("opening_hours")}</dt>
@@ -163,12 +171,12 @@ export default async function VenuePage({ params, searchParams }: Props) {
                         <span className="v2-radio" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"><path d="m3.5 8.4 3 3 6-6.4" /></svg></span>
                         <span className="min-w-0">
                           <span className="block font-extrabold tracking-tight">{s.name}</span>
-                          <span className="v2-sub block text-xs font-semibold">{s.duration_min} min{s.per_person ? `, ${s.min_pax} to ${s.max_pax} pax` : ""}</span>
+                          <span className="v2-sub block text-xs font-semibold">{s.duration_min} min{s.per_person ? `, ${s.min_pax} to ${s.max_pax} pax` : s.max_pax > 1 ? `, up to ${s.max_pax} people` : ""}</span>
                           {s.description ? <span className="v2-sub mt-1 block text-xs leading-snug">{s.description}</span> : null}
                         </span>
                       </span>
                       <span className="shrink-0 text-right text-base font-extrabold tabular-nums">
-                        {rm(s.price_cents)}
+                        {s.kind === "collection" && !s.price_cents ? "By dress" : rm(s.price_cents)}
                         {s.per_person ? <span className="v2-sub block text-xs font-semibold">{t("per_person")}</span> : null}
                         {s.weekend_price_cents != null && s.weekend_price_cents !== s.price_cents ? <span className="v2-sub block text-xs font-semibold">{rm(s.weekend_price_cents)} {t("weekend_note")}</span> : null}
                       </span>
@@ -206,11 +214,39 @@ export default async function VenuePage({ params, searchParams }: Props) {
                 <input type="hidden" name="slug" value={slug} />
                 <input type="hidden" name="service" value={service.id} />
                 <input type="hidden" name="date" value={date} />
-                <Step n={++n} title={t("choose_time")} note={fmtDate(date)}>
+                {collection ? (
+                  <Step n={++n} title="Choose your dress" note={`Collect ${fmtDate(date)}`}>
+                    {dresses.length ? (
+                      <fieldset>
+                        <legend className="sr-only">Choose your dress</legend>
+                        <div className="grid gap-2.5 sm:grid-cols-2">
+                          {dresses.map((d: any) => (
+                            <label key={d.id} className={d.free ? "cursor-pointer" : "cursor-not-allowed opacity-55"}>
+                              <input type="radio" name="item" value={d.id} required disabled={!d.free} className="peer sr-only" />
+                              <span className="flex h-full gap-3.5 rounded-[18px] bg-[var(--v2-fill)] p-3 ring-2 ring-transparent peer-checked:ring-blue-600 peer-focus-visible:ring-blue-400">
+                                {/* eslint-disable-next-line @next/next/no-img-element */}
+                                {d.image ? <img src={d.image} alt="" loading="lazy" className="h-28 w-20 shrink-0 rounded-[14px] object-cover" /> : <span className="flex h-28 w-20 shrink-0 items-center justify-center rounded-[14px] bg-zinc-200 px-1 text-center text-[11px] font-bold text-zinc-600" aria-hidden="true">{d.code || d.category || "Dress"}</span>}
+                                <span className="min-w-0 py-0.5">
+                                  <span className="block font-extrabold leading-snug tracking-tight">{d.name}</span>
+                                  <span className="v2-sub block text-xs font-semibold">{[d.category, d.size ? `Size ${d.size}` : "", d.colour].filter(Boolean).join(" · ")}</span>
+                                  <span className="mt-1.5 block text-base font-extrabold tabular-nums">{rm(d.fee_cents)}<span className="v2-sub text-xs font-semibold"> for {d.days} days</span></span>
+                                  <span className="v2-sub block text-xs font-semibold">{d.free ? `Return by ${fmtDate(d.return_date)}${d.deposit_cents ? `. Deposit ${rm(d.deposit_cents)}, refundable` : ""}` : `Taken on these dates. Free from ${fmtDate(d.free_from)}`}</span>
+                                </span>
+                              </span>
+                            </label>
+                          ))}
+                        </div>
+                      </fieldset>
+                    ) : (
+                      <p className="v2-sub text-sm font-semibold">No dresses are listed yet. Please call the shop.</p>
+                    )}
+                  </Step>
+                ) : null}
+                <Step n={++n} title={collection ? "Choose a collection time" : t("choose_time")} note={fmtDate(date)}>
                   {slots.length ? (
                     <fieldset className="space-y-5">
                       <legend className="sr-only">{t("choose_time")}</legend>
-                      {uniform ? <p className="text-base font-extrabold">{rm(slots[0].cents)} <span className="v2-sub text-sm font-semibold">{service.per_person ? t("per_person") : t("per_slot")}</span></p> : null}
+                      {uniform && slots[0].cents > 0 ? <p className="text-base font-extrabold">{rm(slots[0].cents)} <span className="v2-sub text-sm font-semibold">{service.per_person ? t("per_person") : t("per_slot")}</span></p> : null}
                       {PARTS.map(([key, from, to]) => {
                         const part = slots.filter((x) => x.start >= from && x.start < to);
                         if (!part.length) return null;
@@ -253,11 +289,11 @@ export default async function VenuePage({ params, searchParams }: Props) {
                     ) : null}
                     <Step n={++n} title={t("your_details")}>
                       <div className="grid gap-4 sm:grid-cols-2">
-                        {service.per_person ? (
-                          <Field label={t("pax_label")} hint={`${rm(slots[0].cents)} ${t("per_person")}${uniform ? "" : ", by time"}`} className="sm:col-span-2">
+                        {grouped ? (
+                          <Field label={service.per_person ? t("pax_label") : "How many people are coming?"} hint={service.per_person ? `${rm(slots[0].cents)} ${t("per_person")}${uniform ? "" : ", by time"}` : `One price for the group, up to ${service.max_pax} people.`} className="sm:col-span-2">
                             <select name="pax" required defaultValue="" className="bk-input sm:max-w-xs">
                               <option value="" disabled>{t("pax_label")}</option>
-                              {Array.from({ length: service.max_pax - service.min_pax + 1 }, (_, k) => service.min_pax + k).map((k) => <option key={k} value={k}>{k}{uniform ? `, ${rm(slots[0].cents * k)}` : ""}</option>)}
+                              {Array.from({ length: service.max_pax - service.min_pax + 1 }, (_, k) => service.min_pax + k).map((k) => <option key={k} value={k}>{k}{uniform && service.per_person ? `, ${rm(slots[0].cents * k)}` : ""}</option>)}
                             </select>
                           </Field>
                         ) : null}
@@ -270,6 +306,8 @@ export default async function VenuePage({ params, searchParams }: Props) {
                       <div className="mt-5 rounded-[18px] bg-[var(--v2-fill)] p-4 text-sm font-medium">
                         {exampleDeposit > 0 ? (
                           business.plan === "launch" ? <p>Pay the full amount now by DuitNow QR or FPX to confirm your slot.</p> : <p><strong>{outlet.deposit_type === "fixed" ? rm(outlet.deposit_value * 100) : `${outlet.deposit_value}%`}</strong> {t("deposit_note")}</p>
+                        ) : collection ? (
+                          <p>Pay the rental fee and the refundable deposit when you collect your dress.</p>
                         ) : (
                           <p>{t("pay_counter")}</p>
                         )}
@@ -277,7 +315,7 @@ export default async function VenuePage({ params, searchParams }: Props) {
                       </div>
                     </Step>
                     <div className="v2-glass sticky bottom-3 z-10 flex items-center justify-between gap-3 rounded-full py-2 pl-5 pr-2 sm:static sm:justify-start sm:bg-transparent sm:p-0 sm:shadow-none sm:[backdrop-filter:none]">
-                      <p className="min-w-0 text-sm sm:hidden"><span className="block truncate font-extrabold">{service.name}</span><span className="v2-sub block truncate text-xs font-semibold">{fmtDate(date)}{uniform ? `, ${rm(slots[0].cents)}` : ""}</span></p>
+                      <p className="min-w-0 text-sm sm:hidden"><span className="block truncate font-extrabold">{service.name}</span><span className="v2-sub block truncate text-xs font-semibold">{fmtDate(date)}{uniform && slots[0].cents > 0 ? `, ${rm(slots[0].cents)}` : ""}</span></p>
                       <Submit className="v2-btn shrink-0 sm:!min-h-[54px] sm:!px-10 sm:!text-base">{business.plan === "launch" ? "Confirm and pay" : exampleDeposit > 0 ? t("confirm_pay") : t("confirm")}</Submit>
                     </div>
                   </>

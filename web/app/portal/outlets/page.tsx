@@ -1,7 +1,7 @@
 import { Submit } from "@/components/client";
 import { Badge, Card, Field, Notice, PageHeader, TableWrap } from "@/components/ui";
 import { type Search, sp } from "@/lib/form";
-import { CATEGORIES } from "@/lib/onboarding";
+import { INDUSTRIES, industryId } from "@/lib/industries";
 import { hasFeature, outletLimit } from "@/lib/plans";
 import { daySummary, revenueSeries } from "@/lib/reports";
 import { portalCtx } from "@/lib/session";
@@ -42,15 +42,15 @@ export default async function Outlets({ searchParams }: { searchParams: Search }
           </table>
         </TableWrap>
       </Card>
-      <Card title="Add an outlet" className="mt-5 max-w-3xl" sub={ctx.outlets.length >= limit ? undefined : "Each outlet has its own booking page, courts, stock and staff."}>
+      <Card title="Add an outlet" className="mt-5 max-w-3xl" sub={ctx.outlets.length >= limit ? undefined : "Each outlet has its own booking page, services, stock and staff."}>
         {ctx.outlets.length >= limit ? (
           <p className="text-sm text-zinc-700 dark:text-zinc-300">{ctx.business.plan === "multi" ? "Your quote covers the outlets you have now. Email hello@bookitlah.my or call 012-510 9716 to add more." : <>Starter and Pro cover one outlet. <Link className="bk-link" href="/portal/billing">Move to Multi-branch</Link> to add a second one and see every branch together.</>}</p>
         ) : (
           <form action={addOutletAction} className="grid gap-3 sm:grid-cols-2">
             <Field label="Outlet name"><input name="name" required className="bk-input" /></Field>
-            <Field label="Type"><select name="category" className="bk-input" defaultValue={ctx.outlet.category}>{Object.entries(CATEGORIES).map(([id, c]) => <option key={id} value={id}>{c.label}</option>)}</select></Field>
+            <Field label="Industry"><select name="industry" className="bk-input" defaultValue={industryId(ctx.outlet)}>{Object.entries(INDUSTRIES).map(([id, c]) => <option key={id} value={id}>{c.label}</option>)}</select></Field>
             <Field label="Area"><input name="area" className="bk-input" /></Field>
-            <Field label="Courts, chairs or stations"><input name="units" type="number" min={1} max={20} defaultValue={2} className="bk-input" /></Field>
+            <Field label="How many can be booked at once"><input name="units" type="number" min={1} max={20} defaultValue={2} className="bk-input" /></Field>
             <Field label="Address" className="sm:col-span-2"><input name="address" className="bk-input" /></Field>
             <Field label="Phone"><input name="phone" type="tel" className="bk-input" /></Field>
             <div className="flex items-end"><Submit>Create outlet</Submit></div>

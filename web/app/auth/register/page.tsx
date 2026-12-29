@@ -12,11 +12,13 @@ export default async function RegisterPage({ searchParams }: { searchParams: Sea
   const p = await sp(searchParams);
   const business = p.as === "business";
   const launch = business && p.offer === "launch";
-  const next = p.next || (launch ? "/onboarding?offer=launch" : business ? "/onboarding" : "/my");
+  const trial = business && !launch && p.trial === "1";
+  const plan = ["starter", "pro", "multi"].includes(p.plan ?? "") ? p.plan : "";
+  const next = p.next || (launch ? "/onboarding?offer=launch" : business ? `/onboarding${trial ? "?trial=1" : plan ? `?plan=${plan}` : ""}` : "/my");
   return (
     <AuthShell
-      title={launch ? "Claim your founding place" : business ? "Start your 14-day free trial" : "Create your account"}
-      sub={launch ? "The Pro package free for 12 months. Your venue details and the one-year agreement come next." : business ? "No setup fee, and you can cancel anytime. Your venue details come next." : "Book faster and keep your tickets and invoices in one place."}
+      title={launch ? "Claim your founding place" : business ? (trial ? "Start your 14-day trial" : "Create your business account") : "Create your account"}
+      sub={launch ? "The Pro package free for 12 months. Your venue details and the one-year agreement come next." : business ? (trial ? "No payment is needed for the trial. Your business details come next." : "Step 1 of 3. Your business details come next, then payment. No setup fee.") : "Book faster and keep your tickets and invoices in one place."}
       err={p.err}
       footer={
         <>
@@ -65,7 +67,7 @@ export default async function RegisterPage({ searchParams }: { searchParams: Sea
             .
           </span>
         </label>
-        <Submit className="bk-btn w-full">{launch ? "Continue" : business ? "Start free trial" : "Create account"}</Submit>
+        <Submit className="bk-btn w-full">{launch || business ? "Continue" : "Create account"}</Submit>
       </form>
       {googleEnabled ? (
         <form action={googleAction} className="mt-3">

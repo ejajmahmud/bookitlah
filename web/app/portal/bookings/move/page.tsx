@@ -1,3 +1,4 @@
+import { industryOf } from "@/lib/industries";
 import { Submit } from "@/components/client";
 import { Card, Field, Notice, PageHeader } from "@/components/ui";
 import { q, q1 } from "@/lib/db";
@@ -31,7 +32,7 @@ export default async function MoveBooking({ searchParams }: { searchParams: Sear
           <input type="hidden" name="id" value={b.id} />
           <Field label="New date"><input type="date" name="date" required defaultValue={b.date} className="bk-input" /></Field>
           <Field label="New start time" hint={`Keeps the same length, ${b.end_min - b.start_min} minutes.`}><input type="time" name="time" required step={900} defaultValue={hhmm(b.start_min)} className="bk-input" /></Field>
-          <Field label="Court, chair or station" className="sm:col-span-2"><select name="resource" defaultValue="" className="bk-input"><option value="">Same one if free, otherwise the first free</option>{resources.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
+          <Field label={industryOf(ctx.outlet).unit} className="sm:col-span-2"><select name="resource" defaultValue="" className="bk-input"><option value="">Same one if free, otherwise the first free</option>{resources.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></Field>
           <div className="sm:col-span-2"><Submit>Move booking</Submit></div>
         </form>
       </Card>

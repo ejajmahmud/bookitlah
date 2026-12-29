@@ -6,7 +6,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Packages and pricing", description: "Three packages, sized to your business. Starter RM79, Pro RM149, Multi-branch from RM299 a month. 14-day free trial." };
+export const metadata = { title: "Packages and pricing", description: "Three packages, sized to your business. Starter RM79, Pro RM149, Multi-branch from RM299 a month. No setup fee." };
 
 const Y = "✓";
 const N = "Not included";
@@ -39,7 +39,7 @@ const CARDS = [
 ];
 
 const FAQ: [string, ReactNode][] = [
-  ["How does the free trial work?", <>Every package starts with a {TRIAL_DAYS}-day free trial. There is no setup fee. You can set up your venue, take real bookings and decide before the trial ends.</>],
+  ["Can I try it before I buy?", <>Yes. A {TRIAL_DAYS}-day trial is available with no payment. You can set up your business, take real bookings and decide before it ends. <Link className="font-bold underline-offset-4 hover:underline" href="/auth/register?as=business&trial=1">Start a trial</Link>.</>],
   ["Can I cancel?", <>Yes. On Starter, Pro and Multi-branch you can cancel anytime from Billing in your portal. The founding venue offer is different: it is a fixed one-year agreement, explained on the <Link className="bk-link" href="/v2/launch">founding offer page</Link>.</>],
   ["What does the commission apply to?", <>Only bookings that a customer pays for online. It is {COMMISSION_PCT}% of each one, and it stops at {rm(COMMISSION_CAP_CENTS).replace(".00", "")} per outlet each month. Walk-ins, cash and counter sales carry no commission.</>],
   ["Which payment gateway do you use?", <>Online payments by DuitNow QR and FPX go into your own HitPay account, so the money is yours from the start. Gateway charges are separate from our commission and are between you and the gateway. Online deposits switch on once the gateway is activated for your outlet.</>],
@@ -82,7 +82,7 @@ export default function Pricing() {
                   {c.points.map((pt) => <li key={pt} className="flex items-start gap-2.5"><Tick className={`mt-0.5 ${pro ? "text-white" : "text-blue-600 dark:text-blue-400"}`} /><span>{soon(pt)}</span></li>)}
                 </ul>
                 <Link href={c.id === "multi" ? "/contact" : `/auth/register?as=business`} className={`mt-8 inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold transition-colors ${pro ? "bg-white text-blue-700 hover:bg-blue-50" : "bg-blue-600 text-white hover:bg-blue-700"}`}>
-                  {c.id === "multi" ? "Get a quote" : `Start ${TRIAL_DAYS}-day free trial`}
+                  {c.id === "multi" ? "Get a quote" : "Buy now"}
                 </Link>
               </section>
             );
@@ -100,7 +100,7 @@ export default function Pricing() {
             <section className="bk-card !p-6 sm:!p-8">
               <h3 className="bk-h2">How billing works</h3>
               <ul className="mt-4 list-disc space-y-2 pl-5 text-sm leading-relaxed text-zinc-700 dark:text-zinc-300">
-                <li>Start with a {TRIAL_DAYS}-day free trial.</li>
+                <li>Pay monthly by invoice, and cancel anytime.</li>
                 <li>There is no setup fee, and you can cancel anytime.</li>
                 <li>Paying yearly on Starter or Pro costs the same as 10 months, so 2 months are free.</li>
               </ul>
@@ -193,11 +193,11 @@ export default function Pricing() {
       <section className="mx-auto w-full max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24">
         <div className="flex flex-wrap items-center justify-between gap-x-10 gap-y-6 bk-deep rounded-3xl bg-zinc-950 px-6 py-10 sm:px-12 sm:py-12 dark:bg-zinc-900 dark:ring-1 dark:ring-zinc-800">
           <div className="min-w-0 max-w-xl">
-            <h2 className="text-balance text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Try it with your own venue for {TRIAL_DAYS} days</h2>
+            <h2 className="text-balance text-2xl font-extrabold tracking-tight text-white sm:text-3xl">Get your business booking online today</h2>
             <p className="mt-2 text-sm leading-relaxed text-zinc-300">No setup fee. Cancel anytime.</p>
           </div>
           <div className="flex flex-wrap gap-3">
-            <Link href="/auth/register?as=business" className="bk-btn !px-6 py-3 !font-bold">Start free trial</Link>
+            <Link href="/auth/register?as=business" className="bk-btn !px-6 py-3 !font-bold">Buy now</Link>
             <Link href="/contact" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/25 px-6 py-3 text-sm font-bold text-white transition-colors hover:bg-white/10">Talk to us</Link>
           </div>
         </div>

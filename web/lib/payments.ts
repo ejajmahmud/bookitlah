@@ -195,7 +195,7 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
           [inv.business_id, new Date(`${inv.period_end}T16:00:00Z`)]
         );
       }
-      return { pay, booking: null, invoice: null, conflict: false };
+      return { pay, booking: null, invoice: null, conflict: false, subInvoice: inv };
     }
 
     // Lock the booking so a hold expiring at this moment cannot slip between the check and the confirmation.
@@ -230,7 +230,9 @@ export async function settlePayment(paymentId: string, providerPaymentId = "", m
   });
   if (!result) return null;
 
-  if (result.conflict) {
+  if ((result as any).subInvoice) {
+    await emailSubscriptionReceipt((result as any).subInvoice.id).catch(() => {});
+  } else if (result.conflict) {
     await refundPayment(result.pay.id).catch(() => {});
   } else if (result.booking) {
     const { booking, invoice } = result as any;
@@ -304,7 +306,7 @@ export async function creditCommission(db: Queryable, paymentId: string) {
 }
 
 /** Start checkout for a subscription invoice, paid to Zylax. */
-export async function startSubscriptionPayment(inv: any, email: string) {
+export async function startSubscriptionPayment(inv: any, email: string, returnTo = "/portal/billing") {
   const keys = platformKeys();
   if (!keys) throw new Error("GATEWAY_INACTIVE");
   const pay = (
@@ -321,11 +323,29 @@ export async function startSubscriptionPayment(inv: any, email: string) {
       purpose: `BookItLah subscription ${inv.number}`,
       reference_number: pay.id,
       email: email || undefined,
-      redirect_url: `${appUrl()}/portal/billing?paid=${pay.id}`,
+      redirect_url: `${appUrl()}${returnTo}?paid=${pay.id}`,
       webhook: `${appUrl()}/api/webhooks/hitpay?o=platform`,
     },
   });
   await q("UPDATE payments SET provider_ref = $2, checkout_url = $3 WHERE id = $1", [pay.id, String(data.id), String(data.url)]);
   await q("UPDATE sub_invoices SET checkout_url = $2 WHERE id = $1", [inv.id, String(data.url)]);
   return String(data.url);
+}
+
+/** Email the owner a receipt for a paid subscription invoice. */
+export async function emailSubscriptionReceipt(subInvoiceId: string) {
+  const inv = await q1<any>(
+    `SELECT i.*, b.name AS business_name, u.email AS owner_email, u.name AS owner_name
+     FROM sub_invoices i JOIN businesses b ON b.id = i.business_id JOIN users u ON u.id = b.owner_user_id WHERE i.id = $1 AND i.status = 'paid'`,
+    [subInvoiceId]
+  );
+  if (!inv?.owner_email) return false;
+  const { sendEmail } = await import("@/lib/notify");
+  const what = inv.plan === "exit" ? "Early exit fee" : inv.plan === "upgrade" ? "Package upgrade" : inv.plan_cents > 0 ? `BookItLah package, ${inv.period_start} to ${inv.period_end}` : "Commission on online bookings";
+  return sendEmail({ businessId: inv.business_id, kind: "subscription_receipt" }, inv.owner_email, `Receipt ${inv.number}: ${rm(inv.total_cents)} received`, {
+    title: "Payment received. Thank you.",
+    bodyHtml: `<p>Hi ${escapeHtml(inv.owner_name || "there")},</p><p>We have received <strong>${rm(inv.total_cents)}</strong> for ${escapeHtml(inv.business_name)}.</p><p>${escapeHtml(what)}<br>Invoice ${escapeHtml(inv.number)}</p><p>Your receipt is ready to view and print at any time from Billing.</p>`,
+    ctaLabel: "View receipt",
+    ctaUrl: `${appUrl()}/checkout/receipt/${inv.id}`,
+  });
 }

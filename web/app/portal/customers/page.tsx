@@ -1,3 +1,4 @@
+import { industryOf } from "@/lib/industries";
 import { Submit } from "@/components/client";
 import { Card, Empty, Field, Notice, PageHeader, TableWrap } from "@/components/ui";
 import { q } from "@/lib/db";
@@ -25,7 +26,7 @@ export default async function Customers({ searchParams }: { searchParams: Search
   const edit = p.edit ? rows.find((r) => r.id === p.edit) : null;
   return (
     <>
-      <PageHeader title="Customers" sub={`${rows.length} shown`}><a className="bk-btn-ghost" href="/portal/reports/export?kind=customers">Export all as CSV</a></PageHeader>
+      <PageHeader title={industryOf(ctx.outlet).customers} sub={`${rows.length} shown`}><a className="bk-btn-ghost" href="/portal/reports/export?kind=customers">Export all as CSV</a></PageHeader>
       <Notice ok={p.ok} err={p.err} />
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_340px]">
         <Card>

@@ -2,7 +2,7 @@ import { Arrow, BookingFlowGraphic, CalendarMock, eyebrowCls, h2Cls, h3Cls, lead
 import { getLang, tr } from "@/lib/i18n";
 import { Reveal } from "@/components/reveal";
 import { soon } from "@/lib/live";
-import { PLANS, TRIAL_DAYS } from "@/lib/plans";
+import { PLANS } from "@/lib/plans";
 import { categoryCounts, listVenues } from "@/lib/public";
 import Link from "next/link";
 import { VenueCard } from "./venue-card";
@@ -17,7 +17,7 @@ const CATS = [
 ] as const;
 
 const PROMISES = ["Live slots, not a request form", "Pay by DuitNow QR or FPX", "QR ticket sent by email"];
-const OWNER_PROMISES = ["Live slots that cannot be sold twice", "Payment by DuitNow QR or FPX", "From RM79 a month, with a 14-day free trial"];
+const OWNER_PROMISES = ["Live slots that cannot be sold twice", "Payment by DuitNow QR or FPX", "From RM79 a month, with no setup fee"];
 /** Until this many venues are live, the home page speaks to venue owners first. */
 const OWNER_FIRST_BELOW = 10;
 
@@ -38,7 +38,7 @@ const HOME_PACKAGES: { id: "starter" | "pro" | "multi"; price: string; points: s
 
 const OWNER_FACTS: [string, string][] = [
   ["RM79", "a month for Starter, with no setup fee"],
-  ["14 days", "free trial on every package"],
+  ["RM0", "setup fee on every package"],
   ["2%", "on online bookings, capped at RM100 per outlet a month"],
 ];
 
@@ -67,7 +67,7 @@ export default async function Home() {
                 <h1 className="text-balance text-4xl font-extrabold leading-[1.06] tracking-tight text-white sm:text-5xl lg:text-6xl">Stop managing bookings on WhatsApp.</h1>
                 <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-zinc-200 sm:text-lg">BookItLah gives your venue its own booking page with live slots, online payment and a counter POS. Customers book themselves, and the slot is locked the moment they do.</p>
                 <div className="mt-8 flex flex-wrap gap-3">
-                  <Link href="/auth/register?as=business" className="bk-btn !px-6 !py-3">Start free trial</Link>
+                  <Link href="/auth/register?as=business" className="bk-btn !px-6 !py-3">Buy now</Link>
                   <Link href="/v2/business" className="inline-flex items-center justify-center whitespace-nowrap rounded-lg border border-white/30 px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/10">See how it works</Link>
                 </div>
                 <ul className="mt-8 flex flex-col gap-2 text-sm font-medium text-zinc-200 sm:flex-row sm:flex-wrap sm:gap-x-6">
@@ -222,7 +222,7 @@ export default async function Home() {
         <div className={`${wrapCls} ${sectionCls}`}>
           <Reveal className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
             <div className="max-w-2xl">
-              <h2 className={h2Cls}>Three packages, and a {TRIAL_DAYS}-day free trial on each</h2>
+              <h2 className={h2Cls}>Three packages, sized to your business</h2>
               <p className={`${leadCls} mt-4`}>No setup fee. Commission is 2% of bookings paid online, capped at RM100 per outlet a month. Walk-ins and counter sales carry none.</p>
             </div>
             <Link href="/v2/pricing" className="bk-link inline-flex items-center gap-1.5 text-sm">Compare every feature<Arrow /></Link>
@@ -242,7 +242,7 @@ export default async function Home() {
                       <li key={x} className="flex items-start gap-2.5"><Tick className={`mt-0.5 ${pro ? "text-white" : "text-blue-600 dark:text-blue-400"}`} /><span>{soon(x)}</span></li>
                     ))}
                   </ul>
-                  <Link href={c.id === "multi" ? "/contact" : "/auth/register?as=business"} className={`mt-8 inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold transition-colors ${pro ? "bg-white text-blue-700 hover:bg-blue-50" : "bk-btn"}`}>{c.id === "multi" ? "Get a quote" : `Start ${TRIAL_DAYS}-day free trial`}</Link>
+                  <Link href={c.id === "multi" ? "/contact" : "/auth/register?as=business"} className={`mt-8 inline-flex items-center justify-center whitespace-nowrap rounded-lg px-4 py-3 text-sm font-bold transition-colors ${pro ? "bg-white text-blue-700 hover:bg-blue-50" : "bk-btn"}`}>{c.id === "multi" ? "Get a quote" : "Buy now"}</Link>
                 </Reveal>
               );
             })}

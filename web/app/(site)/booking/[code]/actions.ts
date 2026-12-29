@@ -1,5 +1,6 @@
 "use server";
 
+import { rentalForBooking } from "@/lib/rentals";
 import { rateLimit } from "@/lib/accounts";
 import { q, q1 } from "@/lib/db";
 import { BookingError, canCustomerCancel, getBookingByCode, rescheduleBooking } from "@/lib/booking";
@@ -75,6 +76,8 @@ export async function changeTimeAction(fd: FormData) {
   if (!canCustomerCancel(b)) back(here, { err: `Online changes close ${b.cancel_hours} hours before the slot. Please contact the venue.` });
   const allowed = canCustomerMove(b);
   if (!allowed.ok) back(here, { err: moveRefusalText(allowed.reason, b) });
+  // A dress is reserved for set dates, so its collection can only move on the same day.
+  if (date !== b.date && (await rentalForBooking(b.id))) back(here, { err: "Your dress is reserved for these dates. To change the day, please call the shop." });
   const raw = str(fd, "start", 5);
   const startMin = /^\d{1,4}$/.test(raw) ? Number(raw) : -1;
   if (!isDate(date) || startMin < 0 || startMin >= 1440) back(picker, { err: "Choose a new day and time." });

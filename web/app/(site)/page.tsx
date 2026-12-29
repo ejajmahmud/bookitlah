@@ -2,7 +2,7 @@ import { coverFor } from "@/lib/cover";
 import { CalendarMock, PosMock } from "@/components/illustrations";
 import { Reveal } from "@/components/reveal";
 import { soon } from "@/lib/live";
-import { PLANS, TRIAL_DAYS } from "@/lib/plans";
+import { PLANS } from "@/lib/plans";
 import { categoryCounts, listVenues } from "@/lib/public";
 import { rm } from "@/lib/util";
 import Link from "next/link";
@@ -106,8 +106,8 @@ export default async function V2Home() {
   const qr = await QRCode.toString("https://www.bookitlah.my/explore", { type: "svg", margin: 0, color: { dark: "#09090b", light: "#ffffff" } });
 
   const plans: PlanCard[] = [
-    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: "One small outlet with up to 5 staff.", points: ["Online booking page", "Counter POS and inventory", "QR check-in and invoices", "Up to 5 staff accounts"], href: "/auth/register?as=business", cta: `Start ${TRIAL_DAYS}-day free trial`, featured: false },
-    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: "One busy outlet that wants automation.", points: ["Everything in Starter", "Unlimited staff accounts", "Peak pricing and staff commissions", "AI Assistant", "WhatsApp bot and reminders"].map(soon), href: "/auth/register?as=business", cta: `Start ${TRIAL_DAYS}-day free trial`, featured: true },
+    { id: "starter", name: PLANS.starter.name, monthly: "RM79", yearly: "RM790", blurb: "One small outlet with up to 5 staff.", points: ["Online booking page", "Counter POS and inventory", "QR check-in and invoices", "Up to 5 staff accounts"], href: "/auth/register?as=business&plan=starter", cta: "Buy now", featured: false },
+    { id: "pro", name: PLANS.pro.name, monthly: "RM149", yearly: "RM1,490", blurb: "One busy outlet that wants automation.", points: ["Everything in Starter", "Unlimited staff accounts", "Peak pricing and staff commissions", "AI Assistant", "WhatsApp bot and reminders"].map(soon), href: "/auth/register?as=business&plan=pro", cta: "Buy now", featured: true },
     { id: "multi", name: PLANS.multi.name, monthly: "From RM299", yearly: null, blurb: "Two or more outlets, seen together.", points: ["Everything in Pro, at every branch", "2 outlets included", "Multi-outlet analytics", "Dedicated onboarding manager"], href: "/contact", cta: "Get a quote", featured: false },
   ];
 
@@ -130,11 +130,11 @@ export default async function V2Home() {
                 BookItLah gives your venue a booking page with live times, online payment and a counter POS. Customers book themselves, and nobody gets the same slot twice.
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3 lg:justify-start">
-                <Link href="/auth/register?as=business" className="v2-btn">Start free trial</Link>
+                <Link href="/auth/register?as=business" className="v2-btn">Buy now</Link>
                 <Link href="/explore" className="v2-btn-white shadow-[0_0_0_1px_rgb(9_9_11/0.08)]">Book a slot</Link>
               </div>
               <dl className="mx-auto mt-10 grid max-w-md grid-cols-3 gap-3 text-left lg:mx-0">
-                {[["RM79", "a month to start"], [`${TRIAL_DAYS} days`, "free on every package"], ["2%", "on online bookings only"]].map(([k, v]) => (
+                {[["RM79", "a month to start"], ["RM0", "setup fee"], ["2%", "on online bookings only"]].map(([k, v]) => (
                   <div key={k} className="v2-glass rounded-[20px] px-3.5 py-3">
                     <dd className="text-lg font-extrabold tracking-tight sm:text-xl">{k}</dd>
                     <dt className="v2-sub mt-0.5 text-[11px] font-medium leading-snug sm:text-xs">{v}</dt>
@@ -339,7 +339,7 @@ export default async function V2Home() {
       {/* Packages */}
       <section className={`${wrap} pt-16 sm:pt-24`}>
         <Reveal className="flex flex-col items-center text-center">
-          <h2 className={h2}>Three packages, one free trial</h2>
+          <h2 className={h2}>Three packages, sized to your business</h2>
           <p className={`${lead} mt-4 max-w-2xl`}>No setup fee. Commission is 2% of bookings paid online, capped at RM100 per outlet a month. Walk-ins and counter sales carry none.</p>
         </Reveal>
         <div className="flex flex-col items-center">
@@ -356,9 +356,9 @@ export default async function V2Home() {
           <div className="absolute inset-0 bg-gradient-to-r from-zinc-950 via-zinc-950/80 to-zinc-950/20" />
           <div className={`${wrap} relative py-14 sm:py-20 lg:py-24`}>
             <h2 className="max-w-2xl text-balance text-[2.2rem] font-extrabold leading-[1.05] tracking-tight text-white sm:text-6xl">Stop managing bookings on WhatsApp.</h2>
-            <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-zinc-300 sm:text-lg">Start with a {TRIAL_DAYS}-day free trial. No card, no setup fee, and your data stays yours if you leave.</p>
+            <p className="mt-5 max-w-xl text-pretty text-base leading-relaxed text-zinc-300 sm:text-lg">No setup fee. Pay monthly or yearly, and your data stays yours if you leave.</p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Link href="/auth/register?as=business" className="v2-btn">Start free trial</Link>
+              <Link href="/auth/register?as=business" className="v2-btn">Buy now</Link>
               <a href="https://wa.me/60125109716" target="_blank" rel="noopener noreferrer" className="v2-btn-white">Talk to us on WhatsApp</a>
             </div>
           </div>

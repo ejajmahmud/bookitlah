@@ -6,6 +6,7 @@ import { syncPayment } from "@/lib/payments";
 import { COMMISSION_CAP_CENTS, commissionTerms, FEATURE_LABEL, type Feature, LAUNCH_INACTIVE_DAYS, PLANS, planOf, planPriceCents, trialDaysLeft } from "@/lib/plans";
 import { exitFeeCents, launchStatus, minPaidMonths, minTermMonthsLeft, monthsLeft } from "@/lib/launch";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { portalCtx } from "@/lib/session";
 import { myNow, rm } from "@/lib/util";
 import { cancelSubscriptionAction, changePlanAction, nextPlanAction, payInvoiceAction } from "../biz-actions";
@@ -20,6 +21,7 @@ export default async function Billing({ searchParams }: { searchParams: Search }
     if (pay) { await syncPayment(pay.id); ctx = await portalCtx({ minRole: "owner", allowSuspended: true }); }
   }
   const b = ctx.business;
+  if (b.status === "unpaid") redirect("/checkout");
   const month = myNow().month;
   const [invoices, com] = await Promise.all([
     q<any>("SELECT * FROM sub_invoices WHERE business_id = $1 ORDER BY created_at DESC LIMIT 24", [b.id]),
@@ -104,7 +106,7 @@ export default async function Billing({ searchParams }: { searchParams: Search }
         </Card>
         <Card title="Invoices">
           {invoices.length ? <TableWrap><table className="bk-table"><thead><tr><th>Number</th><th>Period</th><th>Total</th><th>Status</th></tr></thead><tbody>
-            {invoices.map((i) => <tr key={i.id}><td className="font-semibold">{i.number}{i.plan === "exit" ? <div className="bk-muted text-xs font-normal">Early exit fee</div> : i.plan_cents === 0 ? <div className="bk-muted text-xs font-normal">Commission only</div> : null}</td><td>{i.period_start} to {i.period_end}</td><td>{rm(i.total_cents)}</td><td><StatusBadge status={i.status} /></td></tr>)}
+            {invoices.map((i) => <tr key={i.id}><td className="font-semibold">{i.number}{i.plan === "exit" ? <div className="bk-muted text-xs font-normal">Early exit fee</div> : i.plan_cents === 0 ? <div className="bk-muted text-xs font-normal">Commission only</div> : null}</td><td>{i.period_start} to {i.period_end}</td><td>{rm(i.total_cents)}</td><td><StatusBadge status={i.status} /> <Link className="bk-link ml-1 text-xs" href={`/checkout/receipt/${i.id}`}>{i.status === "paid" ? "Receipt" : "View"}</Link></td></tr>)}
           </tbody></table></TableWrap> : <p className="bk-muted text-sm">{launch ? "No invoices yet. Commission is invoiced at the start of each month for the month before." : "No invoices yet. Your first one is raised when the trial ends."}</p>}
         </Card>
       </div>

@@ -701,4 +701,47 @@ ALTER TABLE pos_orders ADD COLUMN payment_id TEXT UNIQUE REFERENCES payments(id)
 ALTER TABLE group_events ADD COLUMN plan JSONB NOT NULL DEFAULT '[]'
 `,
   },
+  {
+    id: "016_industries_rentals",
+    sql: `
+ALTER TABLE outlets ADD COLUMN industry TEXT NOT NULL DEFAULT '';
+ALTER TABLE services ADD COLUMN kind TEXT NOT NULL DEFAULT 'session';
+CREATE TABLE rental_items (
+  id ${ID},
+  outlet_id TEXT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+  code TEXT NOT NULL DEFAULT '',
+  name TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '',
+  size TEXT NOT NULL DEFAULT '',
+  colour TEXT NOT NULL DEFAULT '',
+  fee_cents INT NOT NULL DEFAULT 0,
+  deposit_cents INT NOT NULL DEFAULT 0,
+  days INT NOT NULL DEFAULT 3,
+  image TEXT NOT NULL DEFAULT '',
+  notes TEXT NOT NULL DEFAULT '',
+  active BOOLEAN NOT NULL DEFAULT true,
+  created_at ${TS}
+);
+CREATE INDEX rental_items_outlet ON rental_items(outlet_id);
+CREATE TABLE rentals (
+  id ${ID},
+  outlet_id TEXT NOT NULL REFERENCES outlets(id) ON DELETE CASCADE,
+  item_id TEXT NOT NULL REFERENCES rental_items(id) ON DELETE CASCADE,
+  customer_id TEXT REFERENCES customers(id) ON DELETE SET NULL,
+  booking_id TEXT REFERENCES bookings(id) ON DELETE SET NULL,
+  collect_date TEXT NOT NULL,
+  return_date TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'reserved',
+  fee_cents INT NOT NULL DEFAULT 0,
+  deposit_cents INT NOT NULL DEFAULT 0,
+  deposit_status TEXT NOT NULL DEFAULT 'none',
+  collected_at TIMESTAMPTZ,
+  returned_at TIMESTAMPTZ,
+  notes TEXT NOT NULL DEFAULT '',
+  created_at ${TS}
+);
+CREATE INDEX rentals_item ON rentals(item_id, collect_date);
+CREATE INDEX rentals_outlet ON rentals(outlet_id, collect_date)
+`,
+  },
 ];

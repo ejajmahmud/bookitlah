@@ -1,3 +1,4 @@
+import { rentalForBooking } from "@/lib/rentals";
 import { PrintButton, Submit } from "@/components/client";
 import { Notice, StatusBadge } from "@/components/ui";
 import { rateCount, rateLimit } from "@/lib/accounts";
@@ -36,6 +37,7 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
     for (const pay of pending) await syncPayment(pay.id);
     if (pending.length) b = (await getBookingByCode(code))!;
   }
+  const rental = await rentalForBooking(b.id);
   const live = ["confirmed", "checked_in"].includes(b.status);
   const qr = live ? await QRCode.toString(`${appUrl()}/portal/checkin?code=${encodeURIComponent(b.qr_token)}`, { type: "svg", margin: 1, width: 220, errorCorrectionLevel: "M" }) : null;
   const invoice = await q1<any>("SELECT id, number FROM invoices WHERE booking_id = $1 ORDER BY created_at DESC LIMIT 1", [b.id]);
@@ -81,6 +83,8 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
             <table className="bk-print-facts">
               <tbody>
                 <tr><th>Service</th><td>{b.service_name}</td></tr>
+                {rental ? <tr><th>Dress</th><td>{rental.item_name}{rental.item_size ? `, size ${rental.item_size}` : ""}</td></tr> : null}
+                {rental ? <tr><th>Return by</th><td>{fmtDate(rental.return_date)}</td></tr> : null}
                 <tr><th>Date</th><td>{fmtDate(b.date)}</td></tr>
                 <tr><th>Time</th><td>{fmtTime(b.start_min)} to {fmtTime(b.end_min)}</td></tr>
                 <tr><th>Where</th><td>{b.resource_name}</td></tr>
@@ -112,6 +116,8 @@ export default async function BookingPage({ params, searchParams }: { params: Pr
           <dl className="mt-4 grid grid-cols-2 gap-4 text-sm">
             <div><dt className="bk-muted text-xs">Service</dt><dd className="font-semibold text-zinc-950 dark:text-white">{b.service_name}</dd></div>
             <div><dt className="bk-muted text-xs">When</dt><dd className="font-semibold text-zinc-950 dark:text-white">{fmtDate(b.date)}<br />{fmtTime(b.start_min)} to {fmtTime(b.end_min)}</dd></div>
+            {rental ? <div><dt className="bk-muted text-xs">Dress</dt><dd className="font-semibold text-zinc-950 dark:text-white">{rental.item_name}{rental.item_size ? `, size ${rental.item_size}` : ""}</dd></div> : null}
+            {rental ? <div><dt className="bk-muted text-xs">Return by</dt><dd className="font-semibold text-zinc-950 dark:text-white">{fmtDate(rental.return_date)}{rental.deposit_cents ? <span className="bk-muted block text-xs font-normal">Refundable deposit {rm(rental.deposit_cents)}, paid at collection</span> : null}</dd></div> : null}
             <div><dt className="bk-muted text-xs">Name</dt><dd className="font-semibold text-zinc-950 dark:text-white">{b.customer_name}</dd></div>
             <div><dt className="bk-muted text-xs">Total</dt><dd className="font-semibold text-zinc-950 dark:text-white">{rm(b.price_cents)}</dd></div>
             <div><dt className="bk-muted text-xs">Paid</dt><dd className="font-semibold text-zinc-950 dark:text-white">{rm(b.paid_cents)}</dd></div>

@@ -48,7 +48,7 @@ const D = {
   how_2: { en: "Pick a slot. It is locked for you the moment you book.", ms: "Pilih slot. Ia dikunci untuk anda sebaik sahaja anda menempah.", zh: "选择时段，预订后立即为您锁定。" },
   how_3: { en: "Show your QR ticket at the counter and you are in.", ms: "Tunjuk tiket QR di kaunter dan anda boleh masuk.", zh: "到店出示二维码电子票即可入场。" },
   owner_title: { en: "Run a venue? Put your bookings, counter and staff in one system.", ms: "Ada premis? Satukan tempahan, kaunter dan staf dalam satu sistem.", zh: "经营场馆？把预订、收银和员工放进同一个系统。" },
-  owner_cta: { en: "Start 14-day free trial", ms: "Mula percubaan percuma 14 hari", zh: "开始 14 天免费试用" },
+  owner_cta: { en: "Buy now", ms: "Beli sekarang", zh: "立即购买" },
   choose_service: { en: "Choose a service", ms: "Pilih servis", zh: "选择服务" },
   choose_day: { en: "Choose a day", ms: "Pilih hari", zh: "选择日期" },
   choose_time: { en: "Choose a time", ms: "Pilih masa", zh: "选择时间" },

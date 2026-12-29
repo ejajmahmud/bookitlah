@@ -3,6 +3,7 @@
 import { rateLimit } from "@/lib/accounts";
 import { q } from "@/lib/db";
 import { BookingError, createBooking } from "@/lib/booking";
+import { createRental, RentalError } from "@/lib/rentals";
 import { emit } from "@/lib/events";
 import { back, int, str } from "@/lib/form";
 import { notifyVenue, sendBookingConfirmation } from "@/lib/messages";
@@ -32,6 +33,14 @@ export async function bookAction(fd: FormData) {
   const user = await currentUser();
   let result;
   try {
+    const picked = venue.services.find((x: any) => x.id === serviceId);
+    if (picked?.kind === "collection") {
+      // A dress collection: the dress is reserved for its dates and the pick-up time is booked, together.
+      if (counter) back(here, { err: "Ask the staff at the counter to reserve the dress for you." });
+      const itemId = str(fd, "item", 60);
+      if (!itemId) back(here, { err: "Choose your dress first." });
+      result = await createRental({ outlet: venue.outlet, business: venue.business, itemId, serviceId, date, startMin: start, customer: { name, phone, email, userId: user?.id ?? null }, source: "online", notes: str(fd, "notes", 200) });
+    } else
     result = await createBooking({
       outlet: venue.outlet,
       business: venue.business,
@@ -47,6 +56,9 @@ export async function bookAction(fd: FormData) {
       pax: int(fd, "pax", 1),
     });
   } catch (e) {
+    if (e instanceof RentalError) {
+      back(here, { err: e.code === "ITEM_BUSY" ? "Someone just reserved that dress for these dates. Please choose another dress or another day." : "That dress cannot be reserved. Please choose another." });
+    }
     if (e instanceof BookingError) {
       back(here, { err: e.code === "SLOT_TAKEN" ? "Someone just took that time. Please pick another." : e.code === "PAST" ? "That time has already passed." : e.code === "PROMO" ? "That promo code is not valid for this booking." : "That time is not available." });
     }

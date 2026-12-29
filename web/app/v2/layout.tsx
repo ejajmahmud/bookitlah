@@ -49,7 +49,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
               <li><Link href="/v2/business" className="hover:text-blue-600">What you get</Link></li>
               <li><Link href="/v2/pricing" className="hover:text-blue-600">Packages and pricing</Link></li>
               <li><Link href="/v2/launch" className="hover:text-blue-600">Founding venue offer</Link></li>
-              <li><Link href="/auth/register?as=business" className="hover:text-blue-600">Start free trial</Link></li>
+              <li><Link href="/auth/register?as=business" className="hover:text-blue-600">Buy now</Link></li>
               <li><Link href="/auth/login" className="hover:text-blue-600">Owner sign in</Link></li>
             </ul>
           </div>

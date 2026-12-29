@@ -28,9 +28,9 @@ export default async function Pos({ searchParams }: { searchParams: Search }) {
   return (
     <>
       <PageHeader title="Counter POS" sub="Ring up products, services and booking balances.">
-        <Link className="bk-btn" href="/portal/bookings/new">Walk-in for a court or time slot</Link>
+        <Link className="bk-btn" href="/portal/bookings/new">Walk-in for a time slot</Link>
       </PageHeader>
-      <p className="bk-muted mb-4 text-sm">Selling a court, chair or station for a set time? Use the walk-in button, so the slot comes off the calendar. A service added here is recorded as a sale only and does not hold a slot.</p>
+      <p className="bk-muted mb-4 text-sm">Selling a time slot? Use the walk-in button, so the slot comes off the calendar. A service added here is recorded as a sale only and does not hold a slot.</p>
       <Notice ok={p.ok} err={p.err} />
       {p.receipt ? <p className="mb-5 text-sm"><Link className="bk-btn-ghost" href={`/invoice/${p.receipt}`} target="_blank">Open receipt to print</Link></p> : null}
       <Register

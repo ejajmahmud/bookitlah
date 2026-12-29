@@ -1,3 +1,4 @@
+import { industryOf } from "@/lib/industries";
 import { Submit } from "@/components/client";
 import { Card, Empty, Notice, PageHeader, StatusBadge, TableWrap } from "@/components/ui";
 import { q } from "@/lib/db";
@@ -30,7 +31,7 @@ export default async function Bookings({ searchParams }: { searchParams: Search 
   );
   return (
     <>
-      <PageHeader title="Bookings" sub={date ? fmtDate(date) : "Search results"}><Link href={`/portal/bookings/new${date ? `?date=${date}` : ""}`} className="bk-btn">New booking</Link></PageHeader>
+      <PageHeader title={industryOf(ctx.outlet).bookings} sub={date ? fmtDate(date) : "Search results"}><Link href={`/portal/bookings/new${date ? `?date=${date}` : ""}`} className="bk-btn">New booking</Link></PageHeader>
       <Notice ok={p.ok} err={p.err} />
       <Card>
         <form className="mb-4 grid gap-2 sm:grid-cols-[auto_auto_1fr_auto]">
