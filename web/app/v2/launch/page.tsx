@@ -1,4 +1,5 @@
 import { CommissionGraphic, eyebrowCls, h1Cls, h2Cls, leadCls, SectionHead, sectionCls, Tick, wrapCls, YearTimeline } from "@/components/illustrations";
+import { soon } from "@/lib/live";
 import { AGREEMENT_TERMS, GROUPS, type Group, launchState } from "@/lib/launch";
 import Link from "next/link";
 
@@ -82,7 +83,7 @@ export default async function Launch() {
             <h3 className="text-lg font-bold tracking-tight text-zinc-950 dark:text-white">What you get</h3>
             <ul className="mt-5 space-y-3 text-sm leading-snug text-zinc-800 dark:text-zinc-200">
               {GET.map((x) => (
-                <li key={x} className="flex items-start gap-2.5"><Tick className="mt-0.5 text-blue-600 dark:text-blue-400" />{x}</li>
+                <li key={x} className="flex items-start gap-2.5"><Tick className="mt-0.5 text-blue-600 dark:text-blue-400" />{soon(x)}</li>
               ))}
             </ul>
           </div>

@@ -234,7 +234,7 @@
 .v2-day[aria-current="true"] { background: var(--v2-blue); color: #fff; box-shadow: 0 12px 22px -12px rgb(37 99 235 / 0.9); }
 
 /* Time slots */
-.v2-slot { display: block; min-height: 52px; padding: 0.55rem 0.4rem; border-radius: 16px; background: var(--v2-fill); text-align: center; font-size: 0.9rem; cursor: pointer; transition: background-color 0.15s, color 0.15s, transform 0.15s; }
+.v2-slot { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-height: 52px; line-height: 1.2; padding: 0.55rem 0.4rem; border-radius: 16px; background: var(--v2-fill); text-align: center; font-size: 0.9rem; cursor: pointer; transition: background-color 0.15s, color 0.15s, transform 0.15s; }
 .v2-slot:active { transform: scale(0.96); }
 input:checked + .v2-slot { background: var(--v2-blue); color: #fff; box-shadow: 0 12px 22px -12px rgb(37 99 235 / 0.9); }
 input:focus-visible + .v2-slot { outline: 2px solid var(--v2-blue); outline-offset: 3px; }

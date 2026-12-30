@@ -1,6 +1,7 @@
 import { q, q1 } from "@/lib/db";
 import { plainBrief } from "@/lib/ai";
 import { runBilling } from "@/lib/billing";
+import { renewalEmails } from "@/lib/renewals";
 import { releaseExpiredHolds } from "@/lib/booking";
 import { deliverWebhooks } from "@/lib/events";
 import { askForReview, notifyOwner, sendCampaign, sendReminder } from "@/lib/messages";
@@ -95,6 +96,7 @@ export async function runJobs() {
       ["closeout", closeOutDay],
       ["launch", async () => { if (await once(`launch:${myNow().date}`)) await runLaunchLifecycle(); }],
       ["billing", runBilling],
+      ["renewals", renewalEmails],
       ["webhooks", () => deliverWebhooks()],
       ["winback", winBack],
       ["brief", morningBrief],

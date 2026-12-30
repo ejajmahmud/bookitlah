@@ -7,10 +7,10 @@ export function soon(label: string) {
   const wa = !whatsappLive();
   const ai = !aiLive();
   if (!label.includes(",")) {
-    return (wa && /WhatsApp bot|Boss on WhatsApp/.test(label)) || (ai && /AI Assistant/.test(label)) ? `${label} (coming soon)` : label;
+    return (wa && /WhatsApp bot|Boss on WhatsApp|WhatsApp automation/.test(label)) || (ai && /AI Assistant/.test(label)) ? `${label} (coming soon)` : label;
   }
   let out = label;
   if (ai) out = out.replace(/AI Assistant/g, "AI Assistant (coming soon)");
-  if (wa) out = out.replace(/WhatsApp bot|Boss on WhatsApp/g, (m) => `${m} (coming soon)`);
+  if (wa) out = out.replace(/WhatsApp bot|Boss on WhatsApp|WhatsApp automation/g, (m) => `${m} (coming soon)`);
   return out;
 }

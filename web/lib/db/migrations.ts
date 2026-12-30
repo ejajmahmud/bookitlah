@@ -764,4 +764,13 @@ CREATE TABLE plan_orders (
 ALTER TABLE payments ADD COLUMN plan_order_id TEXT
 `,
   },
+  {
+    id: "018_auto_renew",
+    sql: `
+ALTER TABLE businesses ADD COLUMN autopay_id TEXT;
+ALTER TABLE businesses ADD COLUMN autopay_status TEXT NOT NULL DEFAULT '';
+ALTER TABLE businesses ADD COLUMN autopay_card TEXT NOT NULL DEFAULT '';
+ALTER TABLE sub_invoices ADD COLUMN autopay_tried_at TIMESTAMPTZ
+`,
+  },
 ];

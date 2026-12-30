@@ -1,4 +1,5 @@
 import { Submit } from "@/components/client";
+import { soon } from "@/lib/live";
 import { Badge, Card, Notice, PageHeader, Stat, StatusBadge, TableWrap } from "@/components/ui";
 import { q, q1 } from "@/lib/db";
 import { type Search, sp } from "@/lib/form";
@@ -9,7 +10,8 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { portalCtx } from "@/lib/session";
 import { myNow, rm } from "@/lib/util";
-import { cancelSubscriptionAction, changePlanAction, nextPlanAction, payInvoiceAction } from "../biz-actions";
+import { autopayAvailable, autopayOn, confirmAutopay } from "@/lib/autopay";
+import { autopayStartAction, autopayStopAction, cancelSubscriptionAction, changePlanAction, nextPlanAction, payInvoiceAction } from "../biz-actions";
 
 export const metadata = { title: "Billing" };
 
@@ -20,8 +22,11 @@ export default async function Billing({ searchParams }: { searchParams: Search }
     const pay = await q1<any>("SELECT id FROM payments WHERE id = $1 AND business_id = $2 AND purpose = 'subscription'", [p.paid, ctx.business.id]);
     if (pay) { await syncPayment(pay.id); ctx = await portalCtx({ minRole: "owner", allowSuspended: true }); }
   }
-  const b = ctx.business;
+  let b = ctx.business;
   if (b.status === "unpaid") redirect("/checkout");
+  // Back from saving a card, or a card still being confirmed: ask the gateway whether it is attached.
+  if (b.autopay_status === "pending") b = (await confirmAutopay(b.id)) ?? b;
+  const auto = autopayOn(b);
   const month = myNow().month;
   const [invoices, com] = await Promise.all([
     q<any>("SELECT * FROM sub_invoices WHERE business_id = $1 ORDER BY created_at DESC LIMIT 24", [b.id]),
@@ -75,6 +80,33 @@ export default async function Billing({ searchParams }: { searchParams: Search }
         </Card>
       ) : null}
 
+      {autopayAvailable() && b.status !== "cancelled" ? (
+        <Card title="Auto-renew" sub="Optional. Save a card once and each invoice is paid from it on the day it is raised." className="mt-5" actions={<Badge tone={auto ? "green" : b.autopay_status === "failed" ? "amber" : "zinc"}>{auto ? "On" : b.autopay_status === "failed" ? "Card declined" : b.autopay_status === "pending" ? "Not finished" : "Off"}</Badge>}>
+          {auto ? (
+            <>
+              <p className="text-sm text-zinc-700 dark:text-zinc-300">Your <strong>{b.autopay_card}</strong> is charged when an invoice is raised{!launch && b.current_period_end ? <>: next on <strong>{new Date(b.current_period_end).toLocaleDateString("en-MY", { dateStyle: "long", timeZone: "Asia/Kuala_Lumpur" })}</strong>, {rm(planPriceCents({ ...b, plan: b.pending_plan ?? b.plan, billing_cycle: b.pending_cycle ?? b.billing_cycle }))} plus any commission due</> : null}. We email you 3 days before, and a receipt after. If the bank declines the card, nothing is taken and you pay that invoice by hand.</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <form action={autopayStartAction}><Submit className="bk-btn-ghost">Change card</Submit></form>
+                <form action={autopayStopAction}><Submit className="bk-btn-ghost" confirm="Switch auto-renew off and remove your card?">Switch off</Submit></form>
+              </div>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-zinc-700 dark:text-zinc-300">{b.autopay_status === "failed" ? `The bank declined your ${b.autopay_card || "saved card"} on the last invoice, so nothing was taken and auto-renew is on hold. Save a card again to switch it back on.` : b.autopay_status === "pending" ? "The card was not saved, so auto-renew is still off. You can try again." : "Auto-renew is off. Each invoice waits for you to pay it by DuitNow QR, FPX or card, and the account pauses if one is unpaid after 7 days."}</p>
+              <ul className="bk-muted mt-3 list-disc space-y-1 pl-5 text-xs">
+                <li>Your card is saved with HitPay, our payment provider. BookItLah never sees or stores the card number.</li>
+                <li>Credit and debit cards only. DuitNow QR and FPX cannot be charged automatically.</li>
+                <li>Nothing is charged when you save the card. You can switch auto-renew off at any time.</li>
+              </ul>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <form action={autopayStartAction}><Submit>{b.autopay_status === "failed" ? "Save a card again" : "Switch on auto-renew"}</Submit></form>
+                {b.autopay_status ? <form action={autopayStopAction}><Submit className="bk-btn-ghost">Clear</Submit></form> : null}
+              </div>
+            </>
+          )}
+        </Card>
+      ) : null}
+
       <Card title={launch ? "Move to a paid package early" : "Change package"} sub={launch ? "Your commission drops from 5% to 2%, capped at RM100 per outlet, and billing starts today. This cannot be reversed." : undefined} className="mt-5">
         <form action={changePlanAction} className="grid gap-3 lg:grid-cols-3">
           {((launch ? ["starter", "pro"] : ["starter", "pro", "multi"]) as ("starter" | "pro" | "multi")[]).map((id) => (
@@ -83,7 +115,7 @@ export default async function Billing({ searchParams }: { searchParams: Search }
               <span className="block h-full rounded-xl border border-zinc-300 p-4 text-sm peer-checked:border-blue-600 peer-checked:bg-blue-50 dark:border-zinc-700 dark:peer-checked:bg-blue-950">
                 <span className="flex items-center justify-between"><span className="text-base font-bold">{PLANS[id].name}</span>{b.plan === id ? <Badge tone="blue">Current</Badge> : null}</span>
                 <span className="mt-1 block font-semibold">{id === "multi" ? "From " : ""}{rm(PLANS[id].monthlyCents).replace(".00", "")} a month{PLANS[id].yearlyCents ? `, or ${rm(PLANS[id].yearlyCents!).replace(".00", "")} a year` : ", yearly on quote"}</span>
-                <span className="bk-muted mt-2 block text-xs">{PLANS[id].blurb}</span>
+                <span className="bk-muted mt-2 block text-xs">{soon(PLANS[id].blurb)}</span>
               </span>
             </label>
           ))}

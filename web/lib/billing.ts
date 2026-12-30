@@ -52,6 +52,13 @@ export async function raiseInvoice(business: any) {
 }
 
 /** Daily billing pass: end trials, renew periods, suspend accounts that stay unpaid past the grace period. */
+/** With auto-renew on, a new invoice is paid from the saved card. A failure leaves the invoice to be paid by hand. */
+async function autoCharge(inv: any) {
+  if (!inv) return;
+  const { chargeInvoice } = await import("@/lib/autopay");
+  await chargeInvoice(inv.id).catch((err) => console.error("[billing] auto-renew charge failed:", (err as Error).message));
+}
+
 export async function runBilling() {
   const today = myNow().date;
   const due = await q<any>(
@@ -63,8 +70,9 @@ export async function runBilling() {
     if (b.pending_plan || b.pending_cycle) {
       biz = (await q1<any>("UPDATE businesses SET plan = COALESCE(pending_plan, plan), billing_cycle = COALESCE(pending_cycle, billing_cycle), pending_plan = NULL, pending_cycle = NULL WHERE id = $1 RETURNING *", [b.id]))!;
     }
-    await raiseInvoice(biz);
+    const inv = await raiseInvoice(biz);
     await q("UPDATE businesses SET status = 'past_due' WHERE id = $1", [b.id]);
+    await autoCharge(inv);
   }
   // Launch offer venues pay no subscription: each month they are invoiced for the commission of earlier months.
   const owing = await q<any>(
@@ -73,8 +81,9 @@ export async function runBilling() {
     [today.slice(0, 7)]
   );
   for (const b of owing) {
-    await raiseInvoice(b);
+    const inv = await raiseInvoice(b);
     await q("UPDATE businesses SET status = 'past_due' WHERE id = $1", [b.id]);
+    await autoCharge(inv);
   }
   const late = await q<any>(
     "SELECT DISTINCT b.id FROM businesses b JOIN sub_invoices i ON i.business_id = b.id WHERE b.status = 'past_due' AND i.status = 'due' AND i.due_date < $1",

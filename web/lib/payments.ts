@@ -33,7 +33,7 @@ export function platformKeys(): GatewayKeys | null {
   return apiKey && salt ? { apiKey, salt } : null;
 }
 
-async function hitpay(keys: GatewayKeys, path: string, init?: { method?: string; body?: Record<string, unknown> }) {
+export async function hitpay(keys: GatewayKeys, path: string, init?: { method?: string; body?: Record<string, unknown> }) {
   const res = await fetch(`${HITPAY_URL}${path}`, {
     method: init?.method ?? "GET",
     headers: { "X-BUSINESS-API-KEY": keys.apiKey, "Content-Type": "application/json", "X-Requested-With": "XMLHttpRequest" },

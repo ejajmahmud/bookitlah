@@ -306,10 +306,35 @@ export async function cancelSubscriptionAction() {
     back("/portal/billing", { ok: out && out.invoice.total_cents > 0 ? `Your agreement is ended. Invoice ${out.invoice.number} covers the early exit fee for ${out.months} month${out.months === 1 ? "" : "s"} and any commission due. If you are leaving because of a fault in BookItLah, contact us and we will review the fee.` : "Your agreement is ended." });
   }
   if (ctx.business.status === "cancelled") back("/portal/billing", { ok: "Your subscription is already cancelled." });
+  // A cancelled subscription must never be charged again.
+  await (await import("@/lib/autopay")).stopAutopay(ctx.business.id);
   await q("UPDATE businesses SET status = 'cancelled', pending_plan = NULL, pending_cycle = NULL WHERE id = $1", [ctx.business.id]);
   // The subscription fee is dropped, but commission already earned and an early exit fee stay payable.
   await dropPlanFees(ctx.business.id);
   const owed = await exitMinTermEarly(ctx.business.id);
   await audit(ctx, "subscription.cancelled", owed ? `inside the minimum period: ${owed.months} months, ${owed.fee} sen, invoice ${owed.invoice.number}` : "");
   back("/portal/billing", { ok: owed ? `Your subscription is cancelled. Invoice ${owed.invoice.number} covers the ${owed.months} month${owed.months === 1 ? "" : "s"} left in your minimum period.` : "Your subscription is cancelled. Your data is kept, and you can restart anytime." });
+}
+
+/** Auto-renew: send the owner to HitPay to save a card. */
+export async function autopayStartAction() {
+  const ctx = await portalCtx({ minRole: "owner", allowSuspended: true });
+  const { startAutopay } = await import("@/lib/autopay");
+  let url: string;
+  try {
+    url = await startAutopay(ctx.business, { email: ctx.user.email, name: ctx.user.name });
+  } catch {
+    back("/portal/billing", { err: "The card page could not be opened. Please try again in a minute. Your invoices can still be paid by hand." });
+  }
+  await audit(ctx, "autopay.started");
+  redirect(url);
+}
+
+/** Auto-renew: switch it off and drop the saved card. */
+export async function autopayStopAction() {
+  const ctx = await portalCtx({ minRole: "owner", allowSuspended: true });
+  const { stopAutopay } = await import("@/lib/autopay");
+  await stopAutopay(ctx.business.id);
+  await audit(ctx, "autopay.stopped");
+  back("/portal/billing", { ok: "Auto-renew is off and your card is removed. Each invoice will wait for you to pay it from this page." });
 }

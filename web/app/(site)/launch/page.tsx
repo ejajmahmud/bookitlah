@@ -1,4 +1,5 @@
 import { CommissionGraphic, YearTimeline } from "@/components/illustrations";
+import { soon } from "@/lib/live";
 import { Reveal } from "@/components/reveal";
 import { AGREEMENT_TERMS, GROUPS, type Group, launchState } from "@/lib/launch";
 import Link from "next/link";
@@ -86,7 +87,7 @@ export default async function Launch() {
           <div className="v2-ink-card p-6 sm:p-8">
             <h3 className={h3}>What you get</h3>
             <ul className="mt-5 space-y-3.5 text-[0.95rem] font-medium leading-snug">
-              {GET.map((x) => <li key={x} className="flex gap-2.5"><Check className="text-blue-400" />{x}</li>)}
+              {GET.map((x) => <li key={x} className="flex gap-2.5"><Check className="text-blue-400" />{soon(x)}</li>)}
             </ul>
           </div>
         </div>
